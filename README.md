@@ -199,12 +199,10 @@ markdown docs stay at the root:
 │   │   ├── plan-mode.ts
 │   │   ├── vi-editor.ts
 │   │   ├── done-sound.ts
-│   │   ├── scroll-cursor.ts
 │   │   ├── lib/
 │   │   │   ├── plan-mode-security.ts
 │   │   │   ├── plan-mode-context.ts
-│   │   │   ├── done-sound.ts
-│   │   │   └── scroll-cursor.ts
+│   │   │   └── done-sound.ts
 │   │   └── sounds/
 │   │       └── ui-hover-glass-ping.mp3
 │   ├── npm/
@@ -215,7 +213,6 @@ markdown docs stay at the root:
 │   ├── plan-mode-security.test.ts
 │   ├── plan-mode-context.test.ts
 │   ├── done-sound.test.ts
-│   ├── scroll-cursor.test.ts
 │   └── sync-script.test.ts
 └── scripts/sync.sh
 ```
@@ -234,12 +231,10 @@ markdown docs stay at the root:
 │   ├── plan-mode.ts
 │   ├── vi-editor.ts
 │   ├── done-sound.ts
-│   ├── scroll-cursor.ts
 │   ├── lib/               # shared pure logic (tested, not extensions)
 │   │   ├── plan-mode-security.ts
 │   │   ├── plan-mode-context.ts
-│   │   ├── done-sound.ts
-│   │   └── scroll-cursor.ts
+│   │   └── done-sound.ts
 │   └── sounds/
 │       └── ui-hover-glass-ping.mp3
 ├── npm/                   # managed packages (@ollama/pi-web-search)
@@ -259,9 +254,6 @@ and tested without pulling in the pi runtime:
   pipeline checks
 - `tests/plan-mode-context.test.ts` — the plan-mode context strip
   (`isPlanContextMessage`)
-- `tests/done-sound.test.ts` — the done-sound resolver
-- `tests/scroll-cursor.test.ts` — the scroll-cursor widget line and
-  event name
 - `tests/sync-script.test.ts` — `scripts/sync.sh`: dry-run default,
   apply into a temp tree, refused targets and the missing-source abort
 
