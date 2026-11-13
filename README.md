@@ -127,6 +127,10 @@ vi-style modal editing for the prompt, adapted from pi's bundled
   pi in both modes
 - a `NORMAL` / `INSERT` / `SCROLL` label is rendered on the editor's bottom
   border
+- **red `> ` prompt**: the editor prefixes the input with a red `> `
+  (theme error token), the same overlay trick as plan-mode's
+  warning-colored `plan> ` prompt; wrapping and cursor math account for
+  the two prompt columns
 - **Scroll mode** for the transcript: `ctrl+b` or `ctrl+f` enters, kept in
   the editor so it works anywhere (also during streaming, and from the
   `plan>` editor). While in scroll mode: `j`/`k` or arrows scroll one line,

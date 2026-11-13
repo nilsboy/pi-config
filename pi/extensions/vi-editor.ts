@@ -19,6 +19,9 @@
  *     cursor on whitespace, the following word); never joins lines
  *   - e / E: end of the current / next word or WORD
  *   - o / O: open an empty line below / above and enter insert mode
+ *   - the input line is prefixed with a red `> ` prompt (theme
+ *     error color), the same overlay trick as plan-mode's
+ *     warning-colored `plan> ` prompt
  *   - dd / D / d$ / yy: delete the current line, delete to end of
  *     line (D is the d$ alias), yank (copy) the current line.
  *     Repeated dd/yy accumulate with a newline and land in pi's kill
@@ -53,6 +56,7 @@ import type {
 	ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
 import {
+	Editor,
 	matchesKey,
 	truncateToWidth,
 	visibleWidth,
@@ -73,6 +77,11 @@ let agentRunning = false;
 
 /** Custom entry type plan-mode.ts appends to persist plan-mode state. */
 const PLAN_MODE_STATE_TYPE = "plan-mode-state";
+
+// Red `> ` prompt overlay for the input line (same trick as plan-mode's
+// colored `plan> ` prompt); the wrapped content shrinks by two columns.
+const PROMPT = "> ";
+const PROMPT_WIDTH = PROMPT.length;
 
 // Normal mode key mappings: key -> escape sequence (or null for mode switch)
 const NORMAL_KEYS: Record<string, string | null> = {
@@ -112,6 +121,57 @@ export class ViEditor extends CustomEditor {
 	private scrollMode = false;
 	private modeBeforeScroll: "normal" | "insert" = "insert";
 	private pendingViOp: string | null = null;
+
+	constructor(
+		tui: any,
+		theme: any,
+		keybindings: any,
+		options?: { embedWorkingStatus?: boolean },
+		fullTheme?: { fg: (token: string, text: string) => string },
+	) {
+		super(tui, theme, keybindings, options);
+		// Editor.layoutText is typed private in pi-tui's .d.ts, so the
+		// `> ` prompt overlay is installed as an instance override; runtime
+		// dispatch via `this` is unaffected. The prompt renders in the
+		// theme's error color (red); visible width is ANSI-aware, but the
+		// cursor position is a raw string index, so it must advance by the
+		// styled prefix's full length. The full theme comes in separately
+		// because the editor factory only hands over the editor-theme
+		// subset (no fg), as learned from the plan> prompt.
+		const promptPrefix =
+			typeof fullTheme?.fg === "function"
+				? fullTheme.fg("error", PROMPT)
+				: PROMPT;
+		const promptPrefixLen = promptPrefix.length;
+		(this as unknown as {
+			layoutText: (contentWidth: number) => unknown[];
+		}).layoutText = (contentWidth: number): unknown[] => {
+			const parent = Editor.prototype as unknown as {
+				layoutText: (width: number) => unknown[];
+			};
+			if (contentWidth <= PROMPT_WIDTH + 1) {
+				return parent.layoutText.call(this, contentWidth);
+			}
+			const lines = parent.layoutText
+				.call(this, contentWidth - PROMPT_WIDTH) as {
+				text: string;
+				hasCursor?: boolean;
+				cursorPos?: number;
+			}[];
+			const first = lines[0];
+			if (first) {
+				lines[0] = {
+					...first,
+					text: promptPrefix + first.text,
+					cursorPos:
+						first.cursorPos !== undefined
+							? first.cursorPos + promptPrefixLen + PROMPT_WIDTH
+							: undefined,
+				};
+			}
+			return lines;
+		};
+	}
 
 	// state/pushUndoSnapshot/setCursorCol are public at runtime but typed
 	// private in Editor's .d.ts
@@ -729,7 +789,8 @@ export default function (pi: ExtensionAPI) {
 			return;
 		}
 		boundCtx.ui.setEditorComponent(
-			(tui, theme, keybindings) => new ViEditor(tui, theme, keybindings),
+			(tui, theme, keybindings) =>
+				new ViEditor(tui, theme, keybindings, undefined, boundCtx.ui.theme),
 		);
 	}
 
