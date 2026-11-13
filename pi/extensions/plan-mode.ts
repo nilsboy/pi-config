@@ -41,7 +41,12 @@ const PROMPT_WIDTH = 6;
 // math and click mapping stay consistent. Falls back to the plain
 // editor when the terminal is too narrow.
 export class PlanEditor extends ViEditor {
-	constructor(tui: any, theme: any, keybindings: any) {
+	constructor(
+		tui: any,
+		theme: any,
+		keybindings: any,
+		fullTheme?: { fg: (token: string, text: string) => string },
+	) {
 		super(tui, theme, keybindings, { embedWorkingStatus: true });
 		// TS cannot express this override: Editor's .d.ts types layoutText
 		// as a private class field (so `super.layoutText` is TS2855 and a
@@ -51,7 +56,12 @@ export class PlanEditor extends ViEditor {
 		// warning color (yellow, like pi's plan-mode warnings); visible
 		// width is ANSI-aware, but the cursor position is a raw string
 		// index, so it must advance by the styled prefix's full length.
-		const promptPrefix = theme.fg("warning", PROMPT);
+		// The editor factory only receives the editor-theme subset (no
+		// fg), so the full theme comes in separately.
+		const promptPrefix =
+			typeof fullTheme?.fg === "function"
+				? fullTheme.fg("warning", PROMPT)
+				: PROMPT;
 		const promptPrefixLen = promptPrefix.length;
 		(this as unknown as {
 			layoutText: (contentWidth: number) => unknown[];
@@ -324,7 +334,7 @@ export default function planModeExtension(pi: ExtensionAPI): void {
 			editorBeforePlanMode ??= ctx.ui.getEditorComponent();
 			ctx.ui.setEditorComponent(
 				(tui, theme, keybindings) =>
-					new PlanEditor(tui, theme, keybindings),
+					new PlanEditor(tui, theme, keybindings, ctx.ui.theme),
 			);
 			return;
 		}
