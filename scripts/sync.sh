@@ -12,8 +12,10 @@ TRACKED_FILES=(
   extensions/plan-mode.ts
   extensions/quiet-tools.ts
   extensions/vi-editor.ts
+  extensions/done-sound.ts
   extensions/lib/plan-mode-security.ts
   extensions/lib/plan-mode-context.ts
+  extensions/lib/done-sound.ts
   npm/package.json
   npm/package-lock.json
   bin/fd

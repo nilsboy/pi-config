@@ -19,6 +19,12 @@
   (`npm test`). Per AGENTS "update on every change", every future
   change must add or update tests. The TUI layer stays untested; the
   live check after each deploy is a manual `/reload`.
+- Done-sound extension (`pi/extensions/done-sound.ts`): plays a short
+  sound on `agent_settled` (also after aborted runs — the prompt
+  returning should be audible either way). Config via environment:
+  `PI_DONE_PLAYER` (default pw-play), `PI_DONE_SOUND` (default
+  freedesktop `complete.oga`), `PI_DONE_SOUND=""` opts out. Resolver
+  is pure in lib and unit-tested; exec failures stay silent.
 
 ## Decisions
 

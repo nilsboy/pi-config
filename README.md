@@ -158,6 +158,18 @@ Both extensions replace the editor component, so they coordinate:
   (a subclass method would trip TS2855/TS2415; runtime dispatch via `this`
   is unaffected)
 
+### Extension: done sound — extensions/done-sound.ts
+
+Plays a short sound when the prompt comes back:
+
+- hooked on `agent_settled` (notification-only: no retries or queued
+  messages will follow), and it also plays after aborted runs
+- default player `pw-play`, default sound the freedesktop
+  `complete.oga`; `PI_DONE_PLAYER` / `PI_DONE_SOUND` override either,
+  `PI_DONE_SOUND=""` opts out entirely
+- the resolver is pure (`extensions/lib/done-sound.ts`, unit-tested);
+  a missing player or sound file stays silent
+
 ### Misc
 
 - `bin/fd` — static `fd` binary shipped with the config so the `find` tool
@@ -184,9 +196,11 @@ markdown docs stay at the root:
 │   │   ├── quiet-tools.ts
 │   │   ├── plan-mode.ts
 │   │   ├── vi-editor.ts
+│   │   ├── done-sound.ts
 │   │   └── lib/
 │   │       ├── plan-mode-security.ts
-│   │       └── plan-mode-context.ts
+│   │       ├── plan-mode-context.ts
+│   │       └── done-sound.ts
 │   ├── npm/
 │   │   ├── package.json
 │   │   └── package-lock.json
@@ -194,6 +208,7 @@ markdown docs stay at the root:
 ├── tests/
 │   ├── plan-mode-security.test.ts
 │   ├── plan-mode-context.test.ts
+│   ├── done-sound.test.ts
 │   └── sync-script.test.ts
 └── scripts/sync.sh
 ```
@@ -211,9 +226,11 @@ markdown docs stay at the root:
 │   ├── quiet-tools.ts
 │   ├── plan-mode.ts
 │   ├── vi-editor.ts
+│   ├── done-sound.ts
 │   └── lib/               # shared pure logic (tested, not extensions)
 │       ├── plan-mode-security.ts
-│       └── plan-mode-context.ts
+│       ├── plan-mode-context.ts
+│       └── done-sound.ts
 ├── npm/                   # managed packages (@ollama/pi-web-search)
 └── bin/fd
 ```
