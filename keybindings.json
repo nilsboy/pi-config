@@ -1,0 +1,6 @@
+{
+  "$schema": "https://pi.dev/schemas/keybindings.schema.json",
+  "app.thinking.cycle": [],
+  "tui.altScreen.pageUp": ["pageUp"],
+  "tui.altScreen.pageDown": ["pageDown"]
+}

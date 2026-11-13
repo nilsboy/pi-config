@@ -1,0 +1,211 @@
+# pi config
+
+Customizations to the [pi coding agent](https://github.com/earendil-works/pi-coding-agent)
+configuration, applied to the live config directory at `~/.pi/agent`.
+
+## What changed
+
+### Local Ollama provider — `models.json`
+
+Added a custom `ollama` provider (OpenAI-completions API) pointing at
+`http://127.0.0.1:11434/v1`, with four models:
+
+| Model | Context | Input | Reasoning |
+|---|---|---|---|
+| `glm-5.3-flash:cloud` | 1M | text, image | yes |
+| `gpt-oss:120b-cloud` | 128K | text | yes |
+| `kimi-k3.1-pro:cloud` | 1M | text, image | yes |
+| `deepseek-v4.1-flash:cloud` | 1M | text, image | yes |
+
+### Settings — `settings.json`
+
+- Default model: `glm-5.3-flash:cloud` (default provider: `ollama`)
+- `hideThinkingBlock: true` — hides the thinking block in the transcript
+- Package installed: `@ollama/pi-web-search` (web search / web fetch tools
+  backed by the local Ollama instance), managed in `npm/package.json`
+
+### Keybindings — `keybindings.json`
+
+- `app.thinking.cycle` emptied so **shift+tab** is free for plan mode
+- `pageUp` / `pageDown` bound to alt-screen page up / page down. `ctrl+b` /
+  `ctrl+f` are deliberately **not** bound here so they reach the editor and
+  initiate vi-editor's scroll mode (alt-screen actions would otherwise take
+  precedence over editor input)
+
+### Extension: quiet tools — `extensions/quiet-tools.ts`
+
+Hides tool executions by default so the transcript shows only user messages
+and assistant answers:
+
+- Collapsed tool rows render nothing at all (based on
+  `examples/extensions/minimal-mode.ts`) — including failed ones: errors
+  surface only with `Ctrl+O` (expanded view) and in the session log, never
+  inline
+- `Ctrl+O` expands/collapses all tool rows for the session; state is
+  per-session and reset to collapsed on every session start and `/reload`
+- find/grep/ls show a one-line `→ N files/matches/entries` summary
+- Built-in tools (read, bash, edit, write, find, grep, ls) get tailored
+  expanded rendering; MCP and extension tools get a generic one
+
+Quiet extends beyond tool rows:
+
+- **Thinking fully invisible** — the extension sets the hidden-thinking
+  label to `""` on session start (requires `hideThinkingBlock: true` in
+  settings). pi only falls back to its default "Thinking..." label for an
+  unset label, so the empty string makes hidden thinking runs render nothing
+  at all — no one-liner, no spacing (`message_end`-independent, TUI-only).
+- **No assistant chatter between tool calls** — a system prompt guideline
+  (via `before_agent_start` `systemPromptOptions.promptGuidelines`) asks the
+  model to stay silent while calling tools and only explain in the final
+  answer; as a backstop, a `message_end` handler strips `text` blocks from
+  any finalized assistant message that contains tool calls (thinking and
+  toolCall blocks are kept). The final message — no tool calls — is
+  untouched.
+
+### Extension: plan mode — `extensions/plan-mode.ts`
+
+Read-only exploration mode, toggled with `/plan` (also `/plan on|off|status`)
+or **shift+tab**; `pi --plan` starts read-only:
+
+- `edit`, `write`, `powershell` and `codemode` are disabled
+- bash is gated by a read-only allowlist: every pipeline/`&&`/`;` segment
+  must match a free-form read-only prefix (cat, grep, ls, rg, fd, …) or a
+  constrained tool form (`git status/log/diff/…`, `npm list/view/audit`,
+  `docker ps/logs`, `sed -n`, plain GET `curl`)
+- command substitution (`$(...)`, backticks), redirects that write, package
+  manager installs, git state changes etc. are blocked
+- a `plan> ` prompt is rendered in front of the input cursor via a custom
+  editor and the terminal title flags the mode (`π - PLAN MODE (read-only)`);
+  there are deliberately no status-line, widget or notification rows, and the
+  title is restored to pi's own `π - [session -] cwd` format on exit
+- injects a `[PLAN MODE ACTIVE]` instruction asking the agent to explore and
+  end with a numbered plan instead of making changes
+- state (including `toolsBeforePlanMode`) persists across `/new`, `/resume`
+  and `/reload`, and the injected instruction is stripped from context once
+  plan mode is off
+- the `plan> ` prompt keeps vi normal/insert editing: `PlanEditor` extends
+  the shared `ViEditor` from vi-editor.ts
+
+### Extension: vi editor — `extensions/vi-editor.ts`
+
+vi-style modal editing for the prompt, adapted from pi's bundled
+`examples/extensions/modal-editor.ts`:
+
+- starts in **INSERT** mode, so ordinary typing works immediately
+- `Escape` → NORMAL (in NORMAL, `Escape` passes through and aborts the run;
+  leaving insert also parks the cursor on the last character, as in vim)
+- `i` insert, `a` append (moves right first), `A` append at end of line;
+  `k`/`j` previous/next prompt from history (zsh vi-style); `h`/`l` left /
+  right; `0`/`$` line start/end (`ctrl+a`/`ctrl+e`); `x` delete char
+- **word motions and text objects**: `w`/`W` start of next word/WORD,
+  `b`/`B` start of previous word/WORD, `e`/`E` end of word/WORD; `dw`/`dW`
+  delete to the next boundary, `db`/`dB` to the previous; `diw`/`diW`
+  delete the word (or whitespace) object; `daw`/`dab`/`daW`/`daB` delete
+  the word object plus its surrounding whitespace (word + trailing
+  whitespace, preceding whitespace at line end; with the cursor on
+  whitespace: the run plus the following word, joining across the line
+  break — no-op when no word follows on the last line); `X` deletes the
+  character before the cursor; a `d` without a valid motion cancels; all
+  deletions push an undo snapshot, so `ctrl+-` restores them (word =
+  `[A-Za-z0-9_]`, WORD = blank-delimited run, boundary math follows vim
+  including across line breaks; `dw` on a line's last char deletes just
+  that char instead of joining lines)
+- **open line**: `o` opens an empty line below, `O` above, and enters
+  insert mode (undoable via `ctrl+-`)
+- **dd / d$ / yy**: `dd` removes (kills) the whole current line — cursor
+  lands at column 0 on the line that takes its place, the only remaining
+  line becomes empty; `d$` deletes from the cursor to end of line, cursor
+  ends on the last remaining character; `yy` copies the current line.
+  Repeated `dd`/`yy`/`d$` accumulate in pi's kill ring the way vim's
+  linewise register does (newline-separated for `dd`/`yy`), so `ctrl+y`
+  pastes them back; a motion in between starts a fresh kill. Undo works
+  stepwise.
+- control sequences (`ctrl+c`, `shift+tab`, autocomplete keys, ...) reach
+  pi in both modes
+- a `NORMAL` / `INSERT` / `SCROLL` label is rendered on the editor's bottom
+  border
+- **Scroll mode** for the transcript: `ctrl+b` or `ctrl+f` enters, kept in
+  the editor so it works anywhere (also during streaming, and from the
+  `plan>` editor). While in scroll mode: `j`/`k` or arrows scroll one line,
+  `d`/`u` (`ctrl+d`/`ctrl+u`) half a page, `ctrl+f`/`space` page down,
+  `ctrl+b` page up, `g`/`G` top/bottom. `Escape` exits: focus returns to the
+  prompt and the viewport re-follows the live end. `ctrl+c` also exits —
+  and additionally interrupts the agent while one is running; when idle it
+  stays out of pi's ctrl+c-exit flow (no "press ctrl+c again" trap). This
+  required freeing `ctrl+b`/`ctrl+f` from the alt-screen keybindings
+  (see above)
+- exports the shared `ViEditor` class and the `PLAN_MODE_EVENT`
+  (`"plan-mode:changed"`) constant, which plan-mode.ts reuses
+- installs the editor on every session start unless plan mode is active
+  (reads plan-mode's persisted `plan-mode-state` session entries), and
+  re-installs itself via `plan-mode:changed` when plan mode turns off
+
+Both extensions replace the editor component, so they coordinate:
+
+- plan-mode emits `plan-mode:changed` on enable/disable; vi-editor owns the
+  editor whenever plan mode is off and stands down while it is on. This also
+  fixes the capture-order edge where a session starts with plan mode
+  persisted on
+- `Editor.layoutText` is typed private in pi-tui's `.d.ts`, so the `plan> `
+  overlay is installed as an instance override in `PlanEditor`'s constructor
+  (a subclass method would trip TS2855/TS2415; runtime dispatch via `this`
+  is unaffected)
+
+### Misc
+
+- `bin/fd` — static `fd` binary shipped with the config so the `find` tool
+  works on machines without `fd` installed
+- `models-store.json` — pi-managed store (currently empty), not hand-edited
+- `scripts/sync.sh` — merges the tracked files into a target pi config
+  directory (dry-run by default, `--apply` to copy)
+
+## Repository layout
+
+The tracked files mirror the live config layout at the repository root:
+
+```
+./
+├── settings.json
+├── models.json
+├── keybindings.json
+├── extensions/
+│   ├── quiet-tools.ts
+│   ├── plan-mode.ts
+│   └── vi-editor.ts
+├── npm/
+│   ├── package.json
+│   └── package-lock.json
+├── bin/fd
+└── scripts/sync.sh
+```
+
+## Live config layout
+
+```
+~/.pi/agent/
+├── settings.json
+├── models.json
+├── keybindings.json
+├── models-store.json      # pi-managed, leave alone
+├── auth.json              # credentials, never commit
+├── extensions/
+│   ├── quiet-tools.ts
+│   ├── plan-mode.ts
+│   └── vi-editor.ts
+├── npm/                   # managed packages (@ollama/pi-web-search)
+└── bin/fd
+```
+
+## Applying to a machine
+
+Run `./scripts/sync.sh` to merge the tracked files into a pi config
+directory (default `~/.pi/agent`):
+
+- dry-run by default; `--apply` / `-y` copies the files for real
+- `--target <dir>` / `-t <dir>` chooses a different destination
+- `auth.json`, `sessions/`, `models-store.json` and `node_modules/` are
+  never copied
+
+Manual alternative: copy (or symlink) the tracked files by hand — again not
+`auth.json` or `sessions/`, which are machine-local. Extensions are plain
+TypeScript, no build step needed.
