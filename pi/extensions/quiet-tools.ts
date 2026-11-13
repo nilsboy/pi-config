@@ -198,14 +198,7 @@ export default function (pi: ExtensionAPI) {
 		},
 
 		renderResult(result, { expanded }, theme, context) {
-			if (!expanded) {
-				const text = textOf(result);
-				const count = text ? text.trim().split("\n").filter(Boolean).length : 0;
-				if (!context.isError && count > 0) {
-					return new Text(theme.fg("muted", ` → ${count} files`), 0, 0);
-				}
-				return freshEmpty();
-			}
+			if (!expanded) return freshEmpty();
 			const text = textOf(result);
 			if (!text) return freshEmpty();
 			const body = text.split("\n").map((line) => theme.fg("toolOutput", line)).join("\n");
@@ -234,14 +227,7 @@ export default function (pi: ExtensionAPI) {
 		},
 
 		renderResult(result, { expanded }, theme, context) {
-			if (!expanded) {
-				const text = textOf(result);
-				const count = text ? text.trim().split("\n").filter(Boolean).length : 0;
-				if (!context.isError && count > 0) {
-					return new Text(theme.fg("muted", ` → ${count} matches`), 0, 0);
-				}
-				return freshEmpty();
-			}
+			if (!expanded) return freshEmpty();
 			const text = textOf(result);
 			if (!text) return freshEmpty();
 			const body = text.split("\n").map((line) => theme.fg("toolOutput", line)).join("\n");
@@ -266,14 +252,7 @@ export default function (pi: ExtensionAPI) {
 		},
 
 		renderResult(result, { expanded }, theme, context) {
-			if (!expanded) {
-				const text = textOf(result);
-				const count = text ? text.trim().split("\n").filter(Boolean).length : 0;
-				if (!context.isError && count > 0) {
-					return new Text(theme.fg("muted", ` → ${count} entries`), 0, 0);
-				}
-				return freshEmpty();
-			}
+			if (!expanded) return freshEmpty();
 			const text = textOf(result);
 			if (!text) return freshEmpty();
 			const body = text.split("\n").map((line) => theme.fg("toolOutput", line)).join("\n");

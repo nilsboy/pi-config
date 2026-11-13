@@ -44,7 +44,6 @@ and assistant answers:
   inline
 - `Ctrl+O` expands/collapses all tool rows for the session; state is
   per-session and reset to collapsed on every session start and `/reload`
-- find/grep/ls show a one-line `→ N files/matches/entries` summary
 - Built-in tools (read, bash, edit, write, find, grep, ls) get tailored
   expanded rendering; MCP and extension tools get a generic one
 
