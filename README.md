@@ -113,10 +113,11 @@ vi-style modal editing for the prompt, adapted from pi's bundled
   that char instead of joining lines)
 - **open line**: `o` opens an empty line below, `O` above, and enters
   insert mode (undoable via `ctrl+-`)
-- **dd / d$ / yy**: `dd` removes (kills) the whole current line — cursor
-  lands at column 0 on the line that takes its place, the only remaining
-  line becomes empty; `d$` deletes from the cursor to end of line, cursor
-  ends on the last remaining character; `yy` copies the current line.
+- **dd / D / d$ / yy**: `dd` removes (kills) the whole current line —
+  cursor lands at column 0 on the line that takes its place, the only
+  remaining line becomes empty; `D` (or `d$`, same deletion) deletes from
+  the cursor to end of line, cursor ends on the last remaining character;
+  `yy` copies the current line.
   Repeated `dd`/`yy`/`d$` accumulate in pi's kill ring the way vim's
   linewise register does (newline-separated for `dd`/`yy`), so `ctrl+y`
   pastes them back; a motion in between starts a fresh kill. Undo works

@@ -19,9 +19,10 @@
  *     cursor on whitespace, the following word); never joins lines
  *   - e / E: end of the current / next word or WORD
  *   - o / O: open an empty line below / above and enter insert mode
- *   - dd / d$ / yy: delete the current line, delete to end of line,
- *     yank (copy) the current line. Repeated dd/yy accumulate with a
- *     newline and land in pi's kill ring, so ctrl+y pastes them.
+ *   - dd / D / d$ / yy: delete the current line, delete to end of
+ *     line (D is the d$ alias), yank (copy) the current line.
+ *     Repeated dd/yy accumulate with a newline and land in pi's kill
+ *     ring, so ctrl+y pastes them.
  *   - the current mode is labeled on the editor's bottom border
  *   - control sequences (ctrl+c, shift+tab, autocomplete keys, ...)
  *     reach pi in both modes
@@ -204,6 +205,12 @@ export class ViEditor extends CustomEditor {
 			if (this.internals().state.cursorCol > 0) {
 				super.handleInput("\x7f"); // deleteCharBackward
 			}
+			return;
+		}
+
+		if (data === "D") {
+			// vim: delete from cursor to end of line (same as d$)
+			this.runViDelete("d$");
 			return;
 		}
 
