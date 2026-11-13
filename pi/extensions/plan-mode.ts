@@ -483,13 +483,40 @@ export default function planModeExtension(pi: ExtensionAPI): void {
 		}
 	});
 
+	// Strip the injected plan-mode instruction once plan mode is off.
+	// Match by customType first, but content copies can lose their type
+	// in some restore or reshaping paths — so also match the exact
+	// marker text, which plan-mode owns and a user would not type.
+	const marker = "[PLAN MODE ACTIVE]";
+	const contentText = (message: unknown): string => {
+		const typed = message as { content?: unknown };
+		if (typeof typed.content === "string") {
+			return typed.content;
+		}
+		if (Array.isArray(typed.content)) {
+			return typed.content
+				.map((block) => {
+					const typedBlock = block as { type?: string; text?: string };
+					return typedBlock.type === "text" ? (typedBlock.text ?? "") : "";
+				})
+				.join("\n");
+		}
+		return "";
+	};
+	const isPlanContextMessage = (message: unknown): boolean => {
+		const typed = message as { customType?: string };
+		if (typed.customType === CONTEXT_TYPE) {
+			return true;
+		}
+		return contentText(message).startsWith(marker);
+	};
+
 	pi.on("context", async (event) => {
 		if (planModeEnabled) {
 			return;
 		}
 		const messages = event.messages.filter(
-			(message) =>
-				(message as { customType?: string }).customType !== CONTEXT_TYPE,
+			(message) => !isPlanContextMessage(message),
 		);
 		if (messages.length === event.messages.length) {
 			return;
