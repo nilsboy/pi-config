@@ -1,6 +1,7 @@
 # pi config
 
-Customizations to the [pi coding agent](https://github.com/earendil-works/pi-coding-agent)
+Customizations to the
+[pi coding agent](https://github.com/earendil-works/pi-coding-agent)
 configuration, applied to the live config directory at `~/.pi/agent`.
 
 ## What changed
