@@ -14,6 +14,7 @@
 - Put your notes/documentation into NOTES.md
 - Keep README.md current
 - Use SemVer versioning and start at 1.0.0 and update on every change
+- Add or update tests
 - Implement changes done to PROJECT.md
 - On success commit
 - Use ./tmp/ for tempfiles and gitignore the directory
