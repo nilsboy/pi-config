@@ -31,6 +31,18 @@
   freesound's public 128 kbps preview (the original WAV needs a
   freesound login; swap it in place for lossless if wanted):
   https://cdn.freesound.org/previews/878/878247_19512113-lq.mp3
+- Scroll-cursor extension (`pi/extensions/scroll-cursor.ts`): while
+  vi scroll mode is active the vi editor suppresses its cursor marker
+  (focused=false) and strips fake-cursor wrappers from its rendered
+  lines, and a widget line above the editor carries the hardware
+  cursor marker instead — the blinking cursor leaves the prompt.
+  Bridge: vi-editor exposes onScrollChange; its default function
+  re-emits as `vi-scroll:changed` on pi's event bus; scroll-cursor
+  sets/clears the widget. Session starts and plan-mode handovers
+  clear explicitly. Honest limit: cursor parks at the bottom edge of
+  the transcript (widget row), not inside text lines; a true
+  in-window cursor needs scroll-view cursor support in pi-tui
+  (upstream).
 
 ## Decisions
 

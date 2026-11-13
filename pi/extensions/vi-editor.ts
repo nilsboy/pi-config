@@ -57,12 +57,15 @@ import type {
 } from "@earendil-works/pi-coding-agent";
 import {
 	Editor,
+	FAKE_CURSOR_END,
+	FAKE_CURSOR_START,
 	type TuiMouseEvent,
 	type TuiMouseEventResult,
 	matchesKey,
 	truncateToWidth,
 	visibleWidth,
 } from "@earendil-works/pi-tui";
+import { SCROLL_CURSOR_EVENT } from "./lib/scroll-cursor.ts";
 
 interface ScrollableTui {
 	scrollBy(lines: number): void;
@@ -73,6 +76,25 @@ interface ScrollableTui {
 
 /** Emitted by plan-mode.ts as { enabled: boolean } when plan mode toggles. */
 export const PLAN_MODE_EVENT = "plan-mode:changed";
+
+export type ScrollChangeListener = (active: boolean) => void;
+let scrollChangeListeners: ScrollChangeListener[] = [];
+
+/** Subscribe to vi scroll-mode enter/exit (extension bridge hook). */
+export function onScrollChange(listener: ScrollChangeListener): () => void {
+	scrollChangeListeners.push(listener);
+	return () => {
+		scrollChangeListeners = scrollChangeListeners.filter(
+			(other) => other !== listener,
+		);
+	};
+}
+
+function notifyScrollChange(active: boolean): void {
+	for (const listener of scrollChangeListeners) {
+		listener(active);
+	}
+}
 
 /** Tracks whether an agent run is active, for scroll-mode ctrl+c behavior. */
 let agentRunning = false;
@@ -211,6 +233,21 @@ export class ViEditor extends CustomEditor {
 		return super.handleMouse(event);
 	}
 
+	render(width: number): string[] {
+		const lines = super.render(width);
+		if (!this.scrollMode) {
+			return lines;
+		}
+		// While scrolled, the editor emits no cursor marker (see
+		// setScrollMode); strip the fake cursor wrappers so no reverse
+		// block shows in the prompt while reading the transcript.
+		return lines.map((line) =>
+			line
+				.replaceAll(FAKE_CURSOR_START, "")
+				.replaceAll(FAKE_CURSOR_END, ""),
+		);
+	}
+
 	// state/pushUndoSnapshot/setCursorCol are public at runtime but typed
 	// private in Editor's .d.ts
 	private internals(): EditorInternals {
@@ -225,7 +262,19 @@ export class ViEditor extends CustomEditor {
 
 	private enterScrollMode(): void {
 		this.modeBeforeScroll = this.mode;
-		this.scrollMode = true;
+		this.setScrollMode(true);
+	}
+
+	// While scrolled, the editor stops emitting its cursor marker (the
+	// hardware cursor parks on the scroll-cursor widget row instead) and
+	// its fake cursor wrappers are stripped in render().
+	private setScrollMode(active: boolean): void {
+		if (this.scrollMode === active) {
+			return;
+		}
+		this.scrollMode = active;
+		(this as unknown as { focused: boolean }).focused = !active;
+		notifyScrollChange(active);
 	}
 
 	handleInput(data: string): void {
@@ -362,7 +411,7 @@ export class ViEditor extends CustomEditor {
 	private handleScrollInput(data: string): void {
 		const tui = this.scrollTui();
 		if (!tui) {
-			this.scrollMode = false;
+			this.setScrollMode(false);
 			return;
 		}
 		const rows = Math.max(3, tui.terminal.rows);
@@ -373,13 +422,13 @@ export class ViEditor extends CustomEditor {
 		// and interrupts a running agent — when idle it deliberately does
 		// NOT reach pi's interrupt/exit flow (no "press ctrl+c again" trap)
 		if (matchesKey(data, "escape")) {
-			this.scrollMode = false;
+			this.setScrollMode(false);
 			this.mode = this.modeBeforeScroll;
 			tui.scrollToBottom();
 			return;
 		}
 		if (matchesKey(data, "ctrl+c")) {
-			this.scrollMode = false;
+			this.setScrollMode(false);
 			this.mode = this.modeBeforeScroll;
 			tui.scrollToBottom();
 			if (agentRunning) {
@@ -842,6 +891,8 @@ export default function (pi: ExtensionAPI) {
 			return;
 		}
 		installViEditor();
+		// A fresh editor is never scrolled: clear any leftover widget.
+		pi.events.emit(SCROLL_CURSOR_EVENT, { active: false });
 	});
 
 	// ctrl+c only interrupts when there is something to interrupt
@@ -852,11 +903,21 @@ export default function (pi: ExtensionAPI) {
 		agentRunning = false;
 	});
 
+	// Bridge scroll enter/exit into pi's event bus for the
+	// scroll-cursor extension.
+	onScrollChange((active) => {
+		pi.events.emit(SCROLL_CURSOR_EVENT, { active });
+	});
+
 	pi.events.on(PLAN_MODE_EVENT, (data) => {
 		const enabled =
 			(data as { enabled?: boolean } | undefined)?.enabled === true;
 		if (!enabled) {
 			installViEditor();
+			pi.events.emit(SCROLL_CURSOR_EVENT, { active: false });
+		} else {
+			// A freshly installed plan editor is never scrolled.
+			pi.events.emit(SCROLL_CURSOR_EVENT, { active: false });
 		}
 	});
 }
