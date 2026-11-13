@@ -162,21 +162,24 @@ Both extensions replace the editor component, so they coordinate:
 
 ## Repository layout
 
-The tracked files mirror the live config layout at the repository root:
+The tracked config mirrors live one level below the root, in `./pi/`,
+keeping the live config's internal layout; `scripts/sync.sh` and the
+markdown docs stay at the root:
 
 ```
 ./
-├── settings.json
-├── models.json
-├── keybindings.json
-├── extensions/
-│   ├── quiet-tools.ts
-│   ├── plan-mode.ts
-│   └── vi-editor.ts
-├── npm/
-│   ├── package.json
-│   └── package-lock.json
-├── bin/fd
+├── pi/
+│   ├── settings.json
+│   ├── models.json
+│   ├── keybindings.json
+│   ├── extensions/
+│   │   ├── quiet-tools.ts
+│   │   ├── plan-mode.ts
+│   │   └── vi-editor.ts
+│   ├── npm/
+│   │   ├── package.json
+│   │   └── package-lock.json
+│   └── bin/fd
 └── scripts/sync.sh
 ```
 

@@ -3,6 +3,7 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+SYNC_SOURCE="${REPO_ROOT}/pi"
 DEFAULT_TARGET="${HOME}/.pi/agent"
 TRACKED_FILES=(
   settings.json
@@ -75,7 +76,7 @@ else
 fi
 
 for relative_path in "${TRACKED_FILES[@]}"; do
-  if [ ! -f "${REPO_ROOT}/${relative_path}" ]; then
+  if [ ! -f "${SYNC_SOURCE}/${relative_path}" ]; then
     echo "missing source file in repository: ${relative_path}" >&2
     missing_source=true
   fi
@@ -86,7 +87,7 @@ if [ "${missing_source}" = "true" ]; then
 fi
 
 for relative_path in "${TRACKED_FILES[@]}"; do
-  source_file="${REPO_ROOT}/${relative_path}"
+  source_file="${SYNC_SOURCE}/${relative_path}"
   destination_file="${target}/${relative_path}"
   if [ "${mode}" = "apply" ]; then
     mkdir -p "$(dirname "${destination_file}")"

@@ -1,7 +1,8 @@
 # Notes
 
-- The repository mirrors the live config at `~/.pi/agent`; `scripts/sync.sh`
-  merges the tracked files back into a target config directory.
+- The repository mirrors the live config at `~/.pi/agent`; the tracked
+  files live in `./pi/`, keeping the live layout's internal structure;
+  `scripts/sync.sh` merges them back into a target config directory.
 - Never copied or committed: `auth.json` (credentials), `sessions/`
   (machine-local), `models-store.json` (pi-managed store), `node_modules/`,
   `npm/.gitignore`.
@@ -15,8 +16,9 @@
 
 ## Decisions
 
-- The repository keeps the same layout as `~/.pi/agent` so the sync script
-  can copy tracked files with plain `cp` and no path remapping.
+- The repository keeps the live config's internal layout inside `./pi/` so
+  the sync script copies tracked files with plain `cp` and no path
+  remapping.
 - `sync.sh` defaults to a dry run; actual copying needs an explicit
   `--apply` because a pi config dir is live state.
 - The script refuses an empty target, `/`, and `$HOME` as target directory.
