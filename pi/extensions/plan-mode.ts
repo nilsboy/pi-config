@@ -24,7 +24,6 @@ import {
   type ExtensionAPI,
 } from "@earendil-works/pi-coding-agent";
 import { basename } from "node:path";
-import { Editor, type TuiMouseEvent, type TuiMouseEventResult } from "@earendil-works/pi-tui";
 import { PLAN_MODE_EVENT, ViEditor } from "./vi-editor.ts";
 
 const WRITER_TOOLS = new Set(["edit", "write", "powershell", "codemode"]);
@@ -35,11 +34,12 @@ const PROMPT_WIDTH = 6;
 
 // The plan-mode editor: a `plan> ` prompt in front of the cursor
 // inside the input. Extends ViEditor so plan prompts keep vi normal/
-// insert editing plus the mode label; the prompt overlay still applies
-// in both vi modes. The prompt steals six columns from the layout
-// width so every line stays inside the borders; wrapping, cursor
-// math and click mapping stay consistent. Falls back to the plain
-// editor when the terminal is too narrow.
+// insert editing plus the mode label; the inherited prompt overlay is
+// re-pointed at the `plan> ` text in the theme's warning color. The
+// prompt steals six columns from the layout width so every line stays
+// inside the borders; wrapping, cursor math and click mapping come
+// from ViEditor. Falls back to the plain editor when the terminal is
+// too narrow.
 export class PlanEditor extends ViEditor {
 	constructor(
 		tui: any,
@@ -47,73 +47,14 @@ export class PlanEditor extends ViEditor {
 		keybindings: any,
 		fullTheme?: { fg: (token: string, text: string) => string },
 	) {
-		super(tui, theme, keybindings, { embedWorkingStatus: true });
-		// TS cannot express this override: Editor's .d.ts types layoutText
-		// as a private class field (so `super.layoutText` is TS2855 and a
-		// subclass method is TS2415), but at runtime it is a plain prototype
-		// method dispatched via `this`. Install the `plan> ` overlay as an
-		// instance override instead. The prompt renders in the theme's
-		// warning color (yellow, like pi's plan-mode warnings); visible
-		// width is ANSI-aware, but the cursor position is a raw string
-		// index, so it must advance by the styled prefix's full length.
-		// The editor factory only receives the editor-theme subset (no
-		// fg), so the full theme comes in separately.
-		const promptPrefix =
-			typeof fullTheme?.fg === "function"
-				? fullTheme.fg("warning", PROMPT)
-				: PROMPT;
-		const promptPrefixLen = promptPrefix.length;
-		(this as unknown as {
-			layoutText: (contentWidth: number) => unknown[];
-		}).layoutText = (contentWidth: number): unknown[] => {
-			const parent = Editor.prototype as unknown as {
-				layoutText: (width: number) => unknown[];
-			};
-			if (contentWidth <= PROMPT_WIDTH + 1) {
-				return parent.layoutText.call(this, contentWidth);
-			}
-			const lines = parent.layoutText
-				.call(this, contentWidth - PROMPT_WIDTH) as {
-				text: string;
-				hasCursor?: boolean;
-				cursorPos?: number;
-			}[];
-			const first = lines[0];
-			if (first) {
-				lines[0] = {
-					...first,
-					text: promptPrefix + first.text,
-					cursorPos:
-						first.cursorPos !== undefined
-							? first.cursorPos + promptPrefixLen + PROMPT_WIDTH
-							: undefined,
-				};
-			}
-			return lines;
-		};
-	}
-
-	handleMouse(
-		event: TuiMouseEvent,
-	): TuiMouseEventResult | undefined {
-		const scrollOffset = (
-			this as unknown as { scrollOffset: number }
-		).scrollOffset;
-		const paddingX = (
-			this as unknown as { paddingX: number }
-		).paddingX;
-		const contentWidth = event.width - 2 * paddingX;
-		if (
-			scrollOffset === 0 &&
-			event.y === 1 &&
-			contentWidth > PROMPT_WIDTH + 1
-		) {
-			return super.handleMouse({
-				...event,
-				x: event.x - PROMPT_WIDTH,
-			});
-		}
-		return super.handleMouse(event);
+		super(tui, theme, keybindings, { embedWorkingStatus: true }, fullTheme);
+		// Re-point the inherited prompt overlay at the `plan> ` prompt in
+		// the theme's warning color (yellow, like pi's plan-mode warnings).
+		// Layout, cursor math and mouse mapping live in ViEditor and read
+		// these fields dynamically.
+		this.promptText = PROMPT;
+		this.promptWidth = PROMPT_WIDTH;
+		this.promptToken = "warning";
 	}
 }
 

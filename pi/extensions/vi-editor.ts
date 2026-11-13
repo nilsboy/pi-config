@@ -57,6 +57,8 @@ import type {
 } from "@earendil-works/pi-coding-agent";
 import {
 	Editor,
+	type TuiMouseEvent,
+	type TuiMouseEventResult,
 	matchesKey,
 	truncateToWidth,
 	visibleWidth,
@@ -122,6 +124,13 @@ export class ViEditor extends CustomEditor {
 	private modeBeforeScroll: "normal" | "insert" = "insert";
 	private pendingViOp: string | null = null;
 
+	protected promptText = PROMPT;
+	protected promptWidth = PROMPT_WIDTH;
+	protected promptToken = "error";
+	private promptPrefixStyle:
+		| { fg: (token: string, text: string) => string }
+		| undefined;
+
 	constructor(
 		tui: any,
 		theme: any,
@@ -131,29 +140,33 @@ export class ViEditor extends CustomEditor {
 	) {
 		super(tui, theme, keybindings, options);
 		// Editor.layoutText is typed private in pi-tui's .d.ts, so the
-		// `> ` prompt overlay is installed as an instance override; runtime
-		// dispatch via `this` is unaffected. The prompt renders in the
-		// theme's error color (red); visible width is ANSI-aware, but the
-		// cursor position is a raw string index, so it must advance by the
-		// styled prefix's full length. The full theme comes in separately
-		// because the editor factory only hands over the editor-theme
-		// subset (no fg), as learned from the plan> prompt.
-		const promptPrefix =
-			typeof fullTheme?.fg === "function"
-				? fullTheme.fg("error", PROMPT)
-				: PROMPT;
-		const promptPrefixLen = promptPrefix.length;
+		// prompt overlay is installed as an instance override; runtime
+		// dispatch via `this` is unaffected. The prompt (default red `> `)
+		// renders in the theme's error color; visible width is ANSI-aware,
+		// but the cursor position is a raw string index, so it must
+		// advance by the styled prefix's full length. The full theme comes
+		// in separately because the editor factory only hands over the
+		// editor-theme subset (no fg), as learned from the plan> prompt.
+		// Subclasses may re-point the fields after super(); the closures
+		// read them dynamically, so a late change applies cleanly.
+		if (typeof fullTheme?.fg === "function") {
+			this.promptPrefixStyle = fullTheme;
+		}
 		(this as unknown as {
 			layoutText: (contentWidth: number) => unknown[];
 		}).layoutText = (contentWidth: number): unknown[] => {
 			const parent = Editor.prototype as unknown as {
 				layoutText: (width: number) => unknown[];
 			};
-			if (contentWidth <= PROMPT_WIDTH + 1) {
+			if (contentWidth <= this.promptWidth + 1) {
 				return parent.layoutText.call(this, contentWidth);
 			}
+			const promptPrefix = this.promptPrefixStyle
+				? this.promptPrefixStyle.fg(this.promptToken, this.promptText)
+				: this.promptText;
+			const promptPrefixLen = promptPrefix.length;
 			const lines = parent.layoutText
-				.call(this, contentWidth - PROMPT_WIDTH) as {
+				.call(this, contentWidth - this.promptWidth) as {
 				text: string;
 				hasCursor?: boolean;
 				cursorPos?: number;
@@ -165,12 +178,37 @@ export class ViEditor extends CustomEditor {
 					text: promptPrefix + first.text,
 					cursorPos:
 						first.cursorPos !== undefined
-							? first.cursorPos + promptPrefixLen + PROMPT_WIDTH
+							? first.cursorPos + promptPrefixLen + this.promptWidth
 							: undefined,
 				};
 			}
 			return lines;
 		};
+	}
+
+	// Clicks on the first visual line land on prompt-overlay columns;
+	// shift them past the prompt so the editor maps x onto the content.
+	handleMouse(
+		event: TuiMouseEvent,
+	): TuiMouseEventResult | undefined {
+		const scrollOffset = (
+			this as unknown as { scrollOffset: number }
+		).scrollOffset;
+		const paddingX = (
+			this as unknown as { paddingX: number }
+		).paddingX;
+		const contentWidth = event.width - 2 * paddingX;
+		if (
+			scrollOffset === 0 &&
+			event.y === 1 &&
+			contentWidth > this.promptWidth + 1
+		) {
+			return super.handleMouse({
+				...event,
+				x: event.x - this.promptWidth,
+			});
+		}
+		return super.handleMouse(event);
 	}
 
 	// state/pushUndoSnapshot/setCursorCol are public at runtime but typed
