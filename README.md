@@ -75,8 +75,10 @@ or **shift+tab**; `pi --plan` starts read-only:
 - command substitution (`$(...)`, backticks), redirects that write, package
   manager installs, git state changes etc. are blocked
 - a `plan> ` prompt is rendered in front of the input cursor via a custom
-  editor and the terminal title flags the mode (`π - PLAN MODE (read-only)`);
-  there are deliberately no status-line, widget or notification rows, and the
+  editor (in the theme's warning color — yellow, like pi's plan-mode
+  warnings) and the terminal title flags the mode
+  (`π - PLAN MODE (read-only)`); there are deliberately no status-line,
+  widget or notification rows, and the
   title is restored to pi's own `π - [session -] cwd` format on exit
 - injects a `[PLAN MODE ACTIVE]` instruction asking the agent to explore and
   end with a numbered plan instead of making changes

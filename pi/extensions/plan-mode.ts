@@ -6,8 +6,10 @@
  *   - bash is blocked unless every command segment passes the
  *     read-only allowlist below
  *   - the input line carries a `plan> ` prompt in front of the
- *     cursor while plan mode is active, with vi normal/insert editing
- *     (PlanEditor extends the shared ViEditor from vi-editor.ts)
+ *     cursor while plan mode is active, rendered in the theme's
+ *     warning color (yellow, like pi's plan-mode warnings), with vi
+ *     normal/insert editing (PlanEditor extends the shared
+ *     ViEditor from vi-editor.ts)
  *   - a [PLAN MODE ACTIVE] instruction asks the agent to explore and
  *     end with a numbered plan instead of making changes
  *   - the terminal title says "π - PLAN MODE (read-only)"; there are
@@ -45,7 +47,12 @@ export class PlanEditor extends ViEditor {
 		// as a private class field (so `super.layoutText` is TS2855 and a
 		// subclass method is TS2415), but at runtime it is a plain prototype
 		// method dispatched via `this`. Install the `plan> ` overlay as an
-		// instance override instead.
+		// instance override instead. The prompt renders in the theme's
+		// warning color (yellow, like pi's plan-mode warnings); visible
+		// width is ANSI-aware, but the cursor position is a raw string
+		// index, so it must advance by the styled prefix's full length.
+		const promptPrefix = theme.fg("warning", PROMPT);
+		const promptPrefixLen = promptPrefix.length;
 		(this as unknown as {
 			layoutText: (contentWidth: number) => unknown[];
 		}).layoutText = (contentWidth: number): unknown[] => {
@@ -65,10 +72,10 @@ export class PlanEditor extends ViEditor {
 			if (first) {
 				lines[0] = {
 					...first,
-					text: PROMPT + first.text,
+					text: promptPrefix + first.text,
 					cursorPos:
 						first.cursorPos !== undefined
-							? first.cursorPos + PROMPT_WIDTH
+							? first.cursorPos + promptPrefixLen + PROMPT_WIDTH
 							: undefined,
 				};
 			}
@@ -325,8 +332,8 @@ export default function planModeExtension(pi: ExtensionAPI): void {
 		editorBeforePlanMode = undefined;
 	}
 
-	// No yellow indicator rows: the `plan> ` editor prompt is the visible
-	// signal, plus the terminal title. Status entry and widget are always
+	// The `plan> ` editor prompt (warning color) is the visible signal,
+	// plus the terminal title. Status entry and widget are always
 	// cleared; on disable the title is restored to pi's "π - [session -] cwd"
 	// format since pi only sets it on session changes.
 	function updateStatus(ctx: ExtensionContext): void {
