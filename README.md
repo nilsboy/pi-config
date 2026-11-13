@@ -164,9 +164,11 @@ Plays a short sound when the prompt comes back:
 
 - hooked on `agent_settled` (notification-only: no retries or queued
   messages will follow), and it also plays after aborted runs
-- default player `pw-play`, default sound the freedesktop
-  `complete.oga`; `PI_DONE_PLAYER` / `PI_DONE_SOUND` override either,
-  `PI_DONE_SOUND=""` opts out entirely
+- default player `pw-play`; default sound is the bundled
+  `extensions/sounds/ui-hover-glass-ping.mp3` ("UI Hover Glass Ping"
+  by Qvantor, CC0, 0.4 s), resolved next to the extension file and
+  falling back to the freedesktop `complete.oga` if import.meta.url is
+  unavailable; `PI_DONE_PLAYER` / `PI_DONE_SOUND` override, `PI_DONE_SOUND=""` opts out
 - the resolver is pure (`extensions/lib/done-sound.ts`, unit-tested);
   a missing player or sound file stays silent
 
@@ -197,10 +199,12 @@ markdown docs stay at the root:
 │   │   ├── plan-mode.ts
 │   │   ├── vi-editor.ts
 │   │   ├── done-sound.ts
-│   │   └── lib/
-│   │       ├── plan-mode-security.ts
-│   │       ├── plan-mode-context.ts
-│   │       └── done-sound.ts
+│   │   ├── lib/
+│   │   │   ├── plan-mode-security.ts
+│   │   │   ├── plan-mode-context.ts
+│   │   │   └── done-sound.ts
+│   │   └── sounds/
+│   │       └── ui-hover-glass-ping.mp3
 │   ├── npm/
 │   │   ├── package.json
 │   │   └── package-lock.json
@@ -227,10 +231,12 @@ markdown docs stay at the root:
 │   ├── plan-mode.ts
 │   ├── vi-editor.ts
 │   ├── done-sound.ts
-│   └── lib/               # shared pure logic (tested, not extensions)
-│       ├── plan-mode-security.ts
-│       ├── plan-mode-context.ts
-│       └── done-sound.ts
+│   ├── lib/               # shared pure logic (tested, not extensions)
+│   │   ├── plan-mode-security.ts
+│   │   ├── plan-mode-context.ts
+│   │   └── done-sound.ts
+│   └── sounds/
+│       └── ui-hover-glass-ping.mp3
 ├── npm/                   # managed packages (@ollama/pi-web-search)
 └── bin/fd
 ```

@@ -22,9 +22,15 @@
 - Done-sound extension (`pi/extensions/done-sound.ts`): plays a short
   sound on `agent_settled` (also after aborted runs — the prompt
   returning should be audible either way). Config via environment:
-  `PI_DONE_PLAYER` (default pw-play), `PI_DONE_SOUND` (default
-  freedesktop `complete.oga`), `PI_DONE_SOUND=""` opts out. Resolver
-  is pure in lib and unit-tested; exec failures stay silent.
+  `PI_DONE_PLAYER` (default pw-play), `PI_DONE_SOUND` (default: the
+  bundled `extensions/sounds/ui-hover-glass-ping.mp3`, resolved next
+  to the extension file), `PI_DONE_SOUND=""` opts out. Resolver is
+  pure in lib and unit-tested; exec failures stay silent. Default
+  sound provenance: "UI Hover Glass Ping" by Qvantor, freesound.org
+  sound 878247, license CC0 1.0 (public domain). The mirrored file is
+  freesound's public 128 kbps preview (the original WAV needs a
+  freesound login; swap it in place for lossless if wanted):
+  https://cdn.freesound.org/previews/878/878247_19512113-lq.mp3
 
 ## Decisions
 
