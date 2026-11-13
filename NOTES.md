@@ -13,6 +13,12 @@
   version is recorded in PROJECT.md; there is no build system, so a build
   counts as a committed, working state.
 - `agent-exe-log.md` and `tmp/` are gitignored per AGENTS.md.
+- Testing (per AGENTS.md "add or update tests"): pure extension logic
+  lives in `pi/extensions/lib/` (subdirectory without an index file,
+  which pi's loader ignores) and is covered by vitest at the repo root
+  (`npm test`). Per AGENTS "update on every change", every future
+  change must add or update tests. The TUI layer stays untested; the
+  live check after each deploy is a manual `/reload`.
 
 ## Decisions
 

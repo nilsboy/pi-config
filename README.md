@@ -165,6 +165,8 @@ Both extensions replace the editor component, so they coordinate:
 - `models-store.json` — pi-managed store (currently empty), not hand-edited
 - `scripts/sync.sh` — merges the tracked files into a target pi config
   directory (dry-run by default, `--apply` to copy)
+- root `package.json` + `tests/` — the vitest suite (`npm test`);
+  repository tooling only, never part of the live config
 
 ## Repository layout
 
@@ -181,11 +183,18 @@ markdown docs stay at the root:
 │   ├── extensions/
 │   │   ├── quiet-tools.ts
 │   │   ├── plan-mode.ts
-│   │   └── vi-editor.ts
+│   │   ├── vi-editor.ts
+│   │   └── lib/
+│   │       ├── plan-mode-security.ts
+│   │       └── plan-mode-context.ts
 │   ├── npm/
 │   │   ├── package.json
 │   │   └── package-lock.json
 │   └── bin/fd
+├── tests/
+│   ├── plan-mode-security.test.ts
+│   ├── plan-mode-context.test.ts
+│   └── sync-script.test.ts
 └── scripts/sync.sh
 ```
 
@@ -201,10 +210,33 @@ markdown docs stay at the root:
 ├── extensions/
 │   ├── quiet-tools.ts
 │   ├── plan-mode.ts
-│   └── vi-editor.ts
+│   ├── vi-editor.ts
+│   └── lib/               # shared pure logic (tested, not extensions)
+│       ├── plan-mode-security.ts
+│       └── plan-mode-context.ts
 ├── npm/                   # managed packages (@ollama/pi-web-search)
 └── bin/fd
 ```
+
+## Testing
+
+`npm test` runs vitest at the repository root. The pure logic of the
+extensions lives in `pi/extensions/lib/` — a subdirectory without an
+index file, which pi's extension loader ignores — so it can be imported
+and tested without pulling in the pi runtime:
+
+- `tests/plan-mode-security.test.ts` — the plan-mode command gate
+  (`isSafeCommand`): read-only prefixes, constrained tool forms,
+  destructive fingerprints, substitution rules and per-segment
+  pipeline checks
+- `tests/plan-mode-context.test.ts` — the plan-mode context strip
+  (`isPlanContextMessage`)
+- `tests/sync-script.test.ts` — `scripts/sync.sh`: dry-run default,
+  apply into a temp tree, refused targets and the missing-source abort
+
+Everything the tests import is pure; the TUI layer (editors, renderers,
+key input) stays untested and relies on the runtime plus a manual
+`/reload` check after every deploy.
 
 ## Applying to a machine
 
