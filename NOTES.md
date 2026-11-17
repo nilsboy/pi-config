@@ -45,6 +45,14 @@
   column, and `x` treats a phantom end column as on the last char and
   rests on the last remaining char after deleting (both consistent
   with `runViDelete`'s existing phantom rule).
+- 1.13.0 removes the fullscreen "↓ Jump to latest message" badge shown
+  when scrolling backwards: pi's TuiAltScreen composites it whenever
+  the scroll view is not following the live end, no setting hides it,
+  and no extension hook exposes it — but the editor receives pi's tui
+  reference proxy, so `ViEditor.suppressScrollToEndHint()` blacks the
+  optional label callback (constructor + every render, surviving pi's
+  runtime renderer replacement on tui-mode switches; the regular-mode
+  screen has no such property and is untouched). PlanEditor inherits.
 
 ## Reverts
 

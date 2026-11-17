@@ -151,6 +151,10 @@ vi-style modal editing for the prompt, adapted from pi's bundled
   stays out of pi's ctrl+c-exit flow (no "press ctrl+c again" trap). This
   required freeing `ctrl+b`/`ctrl+f` from the alt-screen keybindings
   (see above)
+- **no "↓ Jump to latest message" badge**: the fullscreen renderer composites
+  that hint over the viewport while the scroll view is away from the live
+  end; the editor blanks it (constructor and every render, so a runtime
+  tui-mode switch stays covered; the regular-mode screen has no badge)
 - exports the shared `ViEditor` class and the `PLAN_MODE_EVENT`
   (`"plan-mode:changed"`) constant, which plan-mode.ts reuses
 - installs the editor on every session start unless plan mode is active
@@ -273,10 +277,11 @@ pulling in the pi runtime:
   the `> ` overlay's drawn cursor tracks the logical cursor (history
   recall, normal-mode motions, wrapped first lines), `$` rests on the
   last character, `x` works from the phantom end column and rests on
-  the last remaining char, insert typing keeps the end-cursor look and
-  the border keeps its mode label. Imports the installed pi packages
-  via `vitest.config.ts` aliases; set `PI_PACKAGE_ROOT` if the package
-  cannot be found
+  the last remaining char, insert typing keeps the end-cursor look,
+  the border keeps its mode label and the fullscreen "↓ Jump to latest
+  message" badge stays blanked across renders. Imports the installed
+  pi packages via `vitest.config.ts` aliases; set `PI_PACKAGE_ROOT` if
+  the package cannot be found
 - everything in `lib/` is pure; the remaining TUI layer (renderers,
   key input of the other extensions) stays untested and relies on the
   runtime plus a manual `/reload` check after every deploy

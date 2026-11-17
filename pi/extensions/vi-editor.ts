@@ -156,6 +156,7 @@ export class ViEditor extends CustomEditor {
 		if (typeof fullTheme?.fg === "function") {
 			this.promptPrefixStyle = fullTheme;
 		}
+		this.suppressScrollToEndHint();
 		(this as unknown as {
 			layoutText: (contentWidth: number) => unknown[];
 		}).layoutText = (contentWidth: number): unknown[] => {
@@ -188,6 +189,22 @@ export class ViEditor extends CustomEditor {
 			}
 			return lines;
 		};
+	}
+
+	// TuiAltScreen (fullscreen tui mode) composites a "↓ Jump to latest
+	// message" badge over the viewport while the scroll view is away
+	// from the live end; the optional label callback is blanked so
+	// scrolling backwards shows no hint. TuiMainScreen (regular mode)
+	// has no such property and is unaffected. Re-applied per render
+	// because pi may replace the renderer at runtime (a tui mode switch
+	// creates a fresh TuiAltScreen with the default indicator); the
+	// writes go through pi's stable reference proxy, so they reach the
+	// live renderer instance.
+	private suppressScrollToEndHint(): void {
+		const tui = this.tui as { scrollToEndIndicator?: unknown };
+		if (tui.scrollToEndIndicator !== undefined) {
+			tui.scrollToEndIndicator = undefined;
+		}
 	}
 
 	// Clicks on the first visual line land on prompt-overlay columns;
@@ -823,6 +840,7 @@ export class ViEditor extends CustomEditor {
 	}
 
 	render(width: number): string[] {
+		this.suppressScrollToEndHint();
 		const lines = super.render(width);
 		if (lines.length === 0) return lines;
 

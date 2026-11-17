@@ -25,6 +25,8 @@ function makeEditor(rows = 40): ViEditor {
 		scrollBy: () => {},
 		scrollToTop: () => {},
 		scrollToBottom: () => {},
+		// pi's TuiAltScreen always installs this in fullscreen mode
+		scrollToEndIndicator: () => " ↓ Jump to latest message · G ",
 	};
 	const keybindings = { matches: () => false };
 	return new ViEditor(tui, THEME, keybindings, undefined, THEME);
@@ -137,6 +139,25 @@ describe("vi editor prompt overlay cursor", () => {
 		const cursor = editor.getCursor();
 		expect(cursor.col).toBeLessThan(50);
 		expect(drawnCursorCol(editor)).toBe(cursor.col);
+	});
+
+	it("blanks the fullscreen scroll-to-end badge", () => {
+		const editor = makeEditor() as unknown as {
+			tui: { scrollToEndIndicator?: unknown };
+		};
+		expect(editor.tui.scrollToEndIndicator).toBeUndefined();
+	});
+
+	it("re-blanks the badge when a fresh renderer restores it", () => {
+		const editor = makeEditor() as unknown as {
+			tui: { scrollToEndIndicator?: unknown };
+		};
+		// simulate pi's runtime renderer replacement: the new TuiAltScreen
+		// arrives with the default indicator again
+		editor.tui.scrollToEndIndicator = () => " ↓ Jump to latest message ";
+		typeText(editor, "hello world");
+		editor.render(60);
+		expect(editor.tui.scrollToEndIndicator).toBeUndefined();
 	});
 
 	it("still labels the editor border with the mode", () => {
