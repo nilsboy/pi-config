@@ -119,23 +119,29 @@ vi-style modal editing for the prompt, adapted from pi's bundled
   that char instead of joining lines)
 - **open line**: `o` opens an empty line below, `O` above, and enters
   insert mode (undoable via `ctrl+-`)
-- **dd / D / d$ / yy**: `dd` removes (kills) the whole current line —
-  cursor lands at column 0 on the line that takes its place, the only
-  remaining line becomes empty; `D` (or `d$`, same deletion) deletes from
-  the cursor to end of line, cursor ends on the last remaining character;
-  `yy` copies the current line.
-  Repeated `dd`/`yy`/`d$` accumulate in pi's kill ring the way vim's
-  linewise register does (newline-separated for `dd`/`yy`), so `ctrl+y`
-  pastes them back; a motion in between starts a fresh kill. Undo works
-  stepwise.
-- **p**: puts (pastes) the kill ring register, as in vim: linewise
-  content (`dd`/`yy`, or any entry carrying newlines) goes on its own
-  lines below the cursor line, charwise content (`d$`/`D`) right after
-  the cursor character; the cursor rests on the last pasted character
-  (first non-blank of the pasted block for linewise). Undoable with
-  `ctrl+-`; pasting never bridges kills — a following kill starts a
-  fresh ring entry (dw/db/diw/daw never refresh the register, matching
-  pi's kill ring, so `p` keeps pasting the previous entry)
+- **dd / D / d$ / yy / dw…**: every vi cut and copy feeds the system
+  clipboard — pi's `copyToClipboard` (native tools under Wayland, X11,
+  macOS, Windows; OSC 52 in remote and headless sessions) — plus `x` and
+  `X`, and pi's own delete keys (backspace, delete, `ctrl+k`, `ctrl+u`,
+  `ctrl+w`, `alt+d`), which are wrapped to record the removed text.
+  The clipboard is the single register: each cut replaces its content,
+  pastes never enter kills and `alt+y` yank-pop stays inert. `dd`
+  removes the whole current line — cursor lands at column 0 on the line
+  that takes its place, the only remaining line becomes empty; `D` (or
+  `d$`, same deletion) deletes to end of line, cursor ends on the last
+  remaining character; `yy` copies the current line. Undo (`ctrl+-`)
+  works stepwise.
+- **p**: puts (pastes) the system clipboard after the cursor character,
+  as in vim: content equal to the linewise shadow (the `dd`/`yy` cut)
+  goes on its own lines below the cursor line, anything else — other
+  charwise cuts and external copies, multiline included — right after
+  the cursor; the cursor rests on the last pasted character (first
+  non-blank of the pasted block for linewise). When the clipboard
+  cannot be read back (no reader tools / no OSC 52 receive), an
+  in-editor shadow of the last cut keeps `p` working. Undoable with
+  `ctrl+-`; reads are async, so repeated `p` queues one paste per read.
+- **ctrl+y**: pi's yank binding now pastes the clipboard at the cursor
+  (both modes) — vim's paste-at-point counterpart to `p`
 - control sequences (`ctrl+c`, `shift+tab`, autocomplete keys, ...) reach
   pi in both modes
 - a `NORMAL` / `INSERT` / `SCROLL` label is rendered on the editor's bottom
@@ -236,6 +242,7 @@ markdown docs stay at the root:
 │   ├── plan-mode-security.test.ts
 │   ├── plan-mode-context.test.ts
 │   ├── done-sound.test.ts
+│   ├── system-clipboard.test.ts
 │   ├── vi-editor.test.ts
 │   └── sync-script.test.ts
 ├── vitest.config.ts
@@ -259,7 +266,8 @@ markdown docs stay at the root:
 │   ├── lib/               # shared pure logic (tested, not extensions)
 │   │   ├── plan-mode-security.ts
 │   │   ├── plan-mode-context.ts
-│   │   └── done-sound.ts
+│   │   ├── done-sound.ts
+│   │   └── system-clipboard.ts
 │   └── sounds/
 │       └── ui-hover-glass-ping.mp3
 ├── npm/                   # managed packages (@ollama/pi-web-search)
@@ -288,12 +296,18 @@ pulling in the pi runtime:
   last character, `x` works from the phantom end column and rests on
   the last remaining char, insert typing keeps the end-cursor look,
   the border keeps its mode label and the fullscreen "↓ Jump to latest
-  message" badge stays blanked across renders, `p` puts the kill ring
-  (linewise below the cursor line for `dd`/`yy`, charwise after the
-  cursor char for `d$`, cursor rested, repeats without bridging kills,
-  undoable). Imports the installed
-  pi packages via `vitest.config.ts` aliases; set `PI_PACKAGE_ROOT` if
-  the package cannot be found
+  message" badge stays blanked across renders, every cut (vi ops and
+  pi's delete keys through the method watcher) feeds the system
+  clipboard, `p`/`ctrl+y` paste it (linewise below for `dd`/`yy` shadow
+  equality, charwise otherwise including external multi-line, reads
+  queue). Imports the installed pi packages via `vitest.config.ts`
+  aliases; set `PI_PACKAGE_ROOT` if the package cannot be found
+- `tests/system-clipboard.test.ts` — the pure clipboard register logic:
+  `diffRemoved` (the watcher's before/after capture), the read-command
+  tables per platform/env, `spawnRead` (success, failing exit), the
+  bridge (write ordering, reads after queued writes, failed
+  write/read recovery) and the system reader (candidate walk,
+  native fallback, null when nothing answers)
 - everything in `lib/` is pure; the remaining TUI layer (renderers,
   key input of the other extensions) stays untested and relies on the
   runtime plus a manual `/reload` check after every deploy

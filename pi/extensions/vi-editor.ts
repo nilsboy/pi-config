@@ -26,15 +26,23 @@
  *     error color wrapped in bold, via the same full-theme styling as
  *     the plan> prompt), the same overlay trick as plan-mode's
  *     warning-colored `plan> ` prompt
- *   - dd / D / d$ / yy: delete the current line, delete to end of
- *     line (D is the d$ alias), yank (copy) the current line.
- *     Repeated dd/yy accumulate with a newline and land in pi's kill
- *     ring, so ctrl+y pastes them.
- *   - p: put (paste) the kill ring register: linewise content (dd /
- *     yy, or any entry with newlines) goes on its own lines below the
- *     cursor line, charwise content (d$ / D) right after the cursor
- *     character; the cursor rests on the last pasted character, as in
- *     vim. Undoable via ctrl+-.
+ *   - dd / D / d$ / x / X / dw / db / diw / daw and yy: the cut or
+ *     copied text goes to the system clipboard (pi's copyToClipboard:
+ *     native tools under Wayland/X11/macOS/Windows, OSC 52 in remote
+ *     and headless sessions). pi's own delete keys (backspace,
+ *     delete, ctrl+k, ctrl+u, ctrl+w, alt+d) cut to the clipboard
+ *     too; an in-editor shadow of the last cut is the paste fallback
+ *     when the clipboard cannot be read back
+ *   - p: put (paste) the system clipboard after the cursor character,
+ *     as in vim — when the read-back clipboard equals the linewise
+ *     shadow (dd / yy) it goes on its own lines below the cursor
+ *     line, charwise content (D, external copies — multiline works)
+ *     after the cursor; the cursor rests on the last pasted
+ *     character. Undoable via ctrl+-. Reads fall back to the shadow
+ *     when no system clipboard answers
+ *   - ctrl+y pastes the clipboard at the cursor (pi's yank binding,
+ *     both modes) — the kill ring is no longer a paste source, so
+ *     alt+y yank-pop stays inert
  *   - the current mode is labeled on the editor's bottom border
  *   - control sequences (ctrl+c, shift+tab, autocomplete keys, ...)
  *     reach pi in both modes
@@ -59,19 +67,29 @@
  * turns off — plan-mode emits "plan-mode:changed" on both edges.
  */
 
-import { CustomEditor } from "@earendil-works/pi-coding-agent";
+import { CustomEditor, copyToClipboard } from "@earendil-works/pi-coding-agent";
 import type {
 	ExtensionAPI,
 	ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
 import {
 	Editor,
+	getKeybindings,
+	getNativeClipboard,
 	type TuiMouseEvent,
 	type TuiMouseEventResult,
 	matchesKey,
 	truncateToWidth,
 	visibleWidth,
 } from "@earendil-works/pi-tui";
+import {
+	type ClipboardBridge,
+	type ClipboardIo,
+	createClipboardBridge,
+	createSystemReader,
+	diffRemoved,
+	spawnRead,
+} from "./lib/system-clipboard.ts";
 
 interface ScrollableTui {
 	scrollBy(lines: number): void;
@@ -116,13 +134,45 @@ interface EditorInternals {
 	setCursorCol(col: number): void;
 	pushUndoSnapshot(): void;
 	lastAction: string | null;
-	killRing: {
-		push(
-			text: string,
-			opts?: { prepend?: boolean; accumulate?: boolean },
-		): void;
-	};
 	onChange?: (text: string) => void;
+}
+
+/**
+ * System clipboard access for the editor. Defaults to pi's
+ * copyToClipboard plus a local reader (Wayland/X11/Termux commands,
+ * then pi-tui's native clipboard); tests override it.
+ */
+export interface SystemClipboardIo {
+	read(): Promise<string | null>;
+	write(text: string): Promise<void>;
+}
+
+let systemClipboardOverride: SystemClipboardIo | undefined | null;
+
+/** Tests install a fake read/write pair; null forces "unavailable". */
+export function setSystemClipboard(impl: SystemClipboardIo | null): void {
+	systemClipboardOverride = impl;
+}
+
+function defaultClipboardIo(): SystemClipboardIo {
+	const reader = createSystemReader({
+		platform: process.platform,
+		env: process.env,
+		exec: spawnRead,
+		nativeText: () => getNativeClipboard()?.getText() ?? null,
+	});
+	return { read: reader, write: (text) => copyToClipboard(text) };
+}
+
+function clipboardIo(): SystemClipboardIo {
+	if (systemClipboardOverride !== undefined) {
+		const unavailable: SystemClipboardIo = {
+			read: async () => null,
+			write: async () => {},
+		};
+		return systemClipboardOverride ?? unavailable;
+	}
+	return defaultClipboardIo();
 }
 
 export class ViEditor extends CustomEditor {
@@ -130,10 +180,16 @@ export class ViEditor extends CustomEditor {
 	private scrollMode = false;
 	private modeBeforeScroll: "normal" | "insert" = "insert";
 	private pendingViOp: string | null = null;
-	// the kill ring's newest entry came from dd / yy (vim's linewise
-	// register): p puts it below the cursor line, anything else after
-	// the cursor char
-	private linewiseRegister = false;
+	// the system clipboard as the single register: the shadow mirrors
+	// the last cut, clipShadowLinewise marks it as dd / yy output, and
+	// clipboard reads fall back to it when no system clipboard answers
+	private clipShadow: string | null = null;
+	private clipShadowLinewise = false;
+	private pendingPuts: {
+		afterCursor: boolean;
+		honorLinewise: boolean;
+	}[] = [];
+	private putBridge?: ClipboardBridge;
 
 	protected promptText = PROMPT;
 	protected promptWidth = PROMPT_WIDTH;
@@ -175,6 +231,7 @@ export class ViEditor extends CustomEditor {
 			this.promptPrefixStyle = fullTheme;
 		}
 		this.suppressScrollToEndHint();
+		this.installClipboardCutWatcher();
 		(this as unknown as {
 			layoutText: (contentWidth: number) => unknown[];
 		}).layoutText = (contentWidth: number): unknown[] => {
@@ -238,6 +295,140 @@ export class ViEditor extends CustomEditor {
 		if (tui.scrollToEndIndicator !== undefined) {
 			tui.scrollToEndIndicator = undefined;
 		}
+	}
+
+	// ---- system clipboard as the single cut/paste register ---------------
+	//
+	// pi's delete methods are wrapped and the removed text is captured
+	// via a before/after diff of the flat buffer, so every pi-side cut
+	// (backspace, x/delete, ctrl+k, ctrl+u, ctrl+w, alt+d, ...) lands
+	// on the system clipboard — as do the vi ops which record their
+	// cuts explicitly. The shadow mirrors the last cut and is what
+	// pastes fall back to when the clipboard cannot be read back.
+	private static readonly PI_DELETE_METHODS = [
+		"deleteToStartOfLine",
+		"deleteToEndOfLine",
+		"deleteWordBackwards",
+		"deleteWordForward",
+		"handleForwardDelete",
+		"handleBackspace",
+	] as const;
+
+	private installClipboardCutWatcher(): void {
+		const editor = this as unknown as Record<string, unknown>;
+		for (const name of ViEditor.PI_DELETE_METHODS) {
+			const original = editor[name];
+			if (typeof original !== "function") continue;
+			editor[name] = (...args: unknown[]) => {
+				const before = this.flatText();
+				const result = (original as (...a: unknown[]) => unknown).apply(
+					this,
+					args,
+				);
+				this.noteClipboardCut(diffRemoved(before, this.flatText()));
+				return result;
+			};
+		}
+	}
+
+	private noteClipboardCut(text: string): void {
+		if (!text) return;
+		this.clipShadow = text;
+		this.clipShadowLinewise = false;
+		this.clipboardBridge().write(text);
+	}
+
+	private clipboardBridge(): ClipboardBridge {
+		this.putBridge ??= createClipboardBridge(clipboardIo());
+		return this.putBridge;
+	}
+
+	private editorKeyMatches(data: string, id: string): boolean {
+		return getKeybindings().matches(data, id);
+	}
+
+	// p (after the cursor character) and ctrl+y (at the cursor). The
+	// read is async (a clipboard command may spawn); each queued put
+	// applies once its own read resolves, so repeated p stays p-spam
+	private requestPut(afterCursor: boolean, honorLinewise: boolean): void {
+		const request = { afterCursor, honorLinewise };
+		this.pendingPuts.push(request);
+		void this.clipboardBridge().read().then((value) => {
+			const at = this.pendingPuts.indexOf(request);
+			if (at < 0) return;
+			this.pendingPuts.splice(at, 1);
+			this.applyPut(value, request.afterCursor, request.honorLinewise);
+		});
+	}
+
+	/**
+	 * Applies one resolved put. A successful non-empty read pastes the
+	 * system clipboard; null (no source) or an empty clipboard falls
+	 * back to the shadow, so `p` keeps pasting the last cut on machines
+	 * without a clipboard reader. A read equaling the linewise shadow
+	 * (dd / yy output) goes on its own lines below the cursor line;
+	 * anything else — including external clipboard content — pastes
+	 * charwise.
+	 */
+	private applyPut(
+		value: string | null,
+		afterCursor: boolean,
+		honorLinewise: boolean,
+	): void {
+		let text: string;
+		let linewise = false;
+		if (value !== null && value !== "") {
+			text = value;
+			linewise =
+				honorLinewise &&
+				this.clipShadowLinewise &&
+				value === this.clipShadow;
+		} else if (this.clipShadow) {
+			text = this.clipShadow;
+			linewise = honorLinewise && this.clipShadowLinewise;
+		} else {
+			return;
+		}
+		this.syncHistoryBrowse();
+		const internals = this.internals();
+		internals.pushUndoSnapshot();
+		const lines = internals.state.lines;
+		if (linewise) {
+			const pasted = text.split("\n");
+			lines.splice(internals.state.cursorLine + 1, 0, ...pasted);
+			internals.state.cursorLine += 1;
+			const first = pasted[0] ?? "";
+			const nonBlank = first.search(/\S/);
+			internals.setCursorCol(
+				nonBlank === -1 ? Math.max(0, first.length - 1) : nonBlank,
+			);
+		} else {
+			const line = lines[internals.state.cursorLine] ?? "";
+			if (
+				afterCursor &&
+				line.length > 0 &&
+				internals.state.cursorCol < line.length
+			) {
+				internals.setCursorCol(internals.state.cursorCol + 1);
+			}
+			(
+				this as unknown as { insertYankedText(text: string): void }
+			).insertYankedText(text);
+			// vim: normal mode never rests the cursor one past the line
+			// end; pi's yank leaves it there
+			if (this.mode === "normal") {
+				const merged = lines[internals.state.cursorLine] ?? "";
+				if (
+					merged.length > 0 &&
+					internals.state.cursorCol >= merged.length
+				) {
+					internals.setCursorCol(merged.length - 1);
+				}
+			}
+		}
+		internals.lastAction = null;
+		internals.onChange?.(this.getText());
+		this.tui.requestRender();
 	}
 
 	// Clicks on the first visual line land on prompt-overlay columns;
@@ -313,6 +504,15 @@ export class ViEditor extends CustomEditor {
 			return;
 		}
 
+		// ctrl+y is pi's yank binding; it now pastes the system clipboard
+		// at the cursor, in both modes (the kill ring is no longer a
+		// paste source — alt+y yank-pop is unreachable and stays inert)
+		if (this.editorKeyMatches(data, "tui.editor.yank")) {
+			this.pendingViOp = null;
+			this.requestPut(false, false);
+			return;
+		}
+
 		// Insert mode: pass everything through
 		if (this.mode === "insert") {
 			super.handleInput(data);
@@ -366,11 +566,11 @@ export class ViEditor extends CustomEditor {
 			return;
 		}
 
-		// vim: p puts the kill ring register after the cursor — a
-		// linewise register (dd / yy) on its own lines below, charwise
-		// content after the character under the cursor
+		// vim: p puts the system clipboard after the cursor character —
+		// linewise content matching the shadow (dd / yy) on its own lines
+		// below, anything else after the character under the cursor
 		if (data === "p") {
-			this.runViPut();
+			this.requestPut(true, true);
 			return;
 		}
 
@@ -652,66 +852,16 @@ export class ViEditor extends CustomEditor {
 		this.moveToFlat(this.flatWordEnd(text, flat, big));
 	}
 
-	// yy: yank (copy) the whole current line into pi's kill ring;
-	// repeated yanks accumulate with a newline, like vim's linewise
-	// register. No mutation: no undo snapshot, cursor stays put.
+	// yy: yank (copy) the whole current line onto the system clipboard
+	// (marked linewise so p puts it below the cursor line). No
+	// mutation: no undo snapshot, cursor stays put.
 	private runViYankLine(): void {
 		const internals = this.internals();
 		this.syncHistoryBrowse();
 		const line = internals.state.lines[internals.state.cursorLine] ?? "";
-		const wasKill = internals.lastAction === "kill";
-		if (wasKill) {
-			internals.killRing.push("\n", { prepend: false, accumulate: true });
-		}
-		internals.killRing.push(line, { prepend: false, accumulate: wasKill });
-		internals.lastAction = "kill";
-		this.linewiseRegister = true;
-		this.tui.requestRender();
-	}
-
-	// p: put (paste) the kill ring's most recent entry, like vim: a
-	// linewise register (dd / yy, or any entry carrying newlines) goes
-	// on its own lines below the cursor line, a charwise register is
-	// inserted right after the character under the cursor (a phantom
-	// end column behaves as on the last char; an empty line takes the
-	// paste at column 0). The cursor rests on the last pasted char —
-	// the first non-blank of the pasted block for linewise, the last
-	// char when its first line is all blank, like vim's ^. Undoable
-	// via ctrl+-. lastAction is cleared so a following kill starts a
-	// fresh ring entry (pasting does not bridge kills) — which also
-	// keeps pi's alt+y yank-pop inert after p, since pi's yank cursor
-	// placement differs from vim's.
-	private runViPut(): void {
-		const internals = this.internals();
-		const text = internals.killRing.peek();
-		if (!text) return;
-		this.syncHistoryBrowse();
-		internals.pushUndoSnapshot();
-		const lines = internals.state.lines;
-		if (text.includes("\n") || this.linewiseRegister) {
-			const pasted = text.split("\n");
-			lines.splice(internals.state.cursorLine + 1, 0, ...pasted);
-			internals.state.cursorLine += 1;
-			const first = pasted[0] ?? "";
-			const nonBlank = first.search(/\S/);
-			internals.setCursorCol(
-				nonBlank === -1 ? Math.max(0, first.length - 1) : nonBlank,
-			);
-			internals.lastAction = null;
-			internals.onChange?.(this.getText());
-			this.tui.requestRender();
-			return;
-		}
-		const line = lines[internals.state.cursorLine] ?? "";
-		const insertCol =
-			line.length === 0
-				? 0
-				: Math.min(internals.state.cursorCol, line.length - 1) + 1;
-		lines[internals.state.cursorLine] =
-			line.slice(0, insertCol) + text + line.slice(insertCol);
-		internals.setCursorCol(insertCol + text.length - 1);
-		internals.lastAction = null;
-		internals.onChange?.(this.getText());
+		this.clipShadow = line;
+		this.clipShadowLinewise = true;
+		this.clipboardBridge().write(line);
 		this.tui.requestRender();
 	}
 
@@ -747,11 +897,12 @@ export class ViEditor extends CustomEditor {
 		let e = flat;
 
 		if (op === "dd") {
-			// delete (and kill) the whole current line; the following line
-			// takes its place at column 0 (the previous line when this was
-			// the last). The only remaining line becomes empty, like vim.
+			// delete (and cut) the whole current line onto the clipboard
+			// (marked linewise so p puts it below the cursor line); the
+			// following line takes its place at column 0 (the previous line
+			// when this was the last). The only remaining line becomes
+			// empty, like vim.
 			this.syncHistoryBrowse();
-			const wasKill = internals.lastAction === "kill";
 			internals.pushUndoSnapshot();
 			const lines = internals.state.lines;
 			const li = Math.min(
@@ -762,36 +913,28 @@ export class ViEditor extends CustomEditor {
 			if (lines.length === 0) lines.push("");
 			internals.state.cursorLine = Math.min(li, lines.length - 1);
 			internals.setCursorCol(0);
-			if (wasKill) {
-				internals.killRing.push("\n", { prepend: false, accumulate: true });
-			}
-			internals.killRing.push(deleted, { prepend: false, accumulate: wasKill });
+			this.clipShadow = deleted;
+			this.clipShadowLinewise = true;
+			this.clipboardBridge().write(deleted);
 			internals.onChange?.(this.getText());
-			internals.lastAction = "kill";
-			this.linewiseRegister = true;
 			this.tui.requestRender();
 			return;
 		}
 
 		if (op === "d$") {
-			// delete (and kill) from the cursor to the end of the line; the
+			// delete (and cut) from the cursor to the end of the line; the
 			// cursor ends on the last remaining character
 			this.syncHistoryBrowse();
 			const pos = this.flatPos(flat);
 			const line = internals.state.lines[pos.line] ?? "";
 			const from = Math.min(internals.state.cursorCol, line.length);
 			if (from >= line.length) return;
-			const wasKill = internals.lastAction === "kill";
 			internals.pushUndoSnapshot();
 			const deleted = line.slice(from);
 			internals.state.lines[pos.line] = line.slice(0, from);
 			internals.state.cursorLine = pos.line;
 			internals.setCursorCol(Math.max(0, from - 1));
-			if (deleted) {
-				internals.killRing.push(deleted, { prepend: false, accumulate: wasKill });
-			}
-			internals.lastAction = "kill";
-			this.linewiseRegister = false;
+			this.noteClipboardCut(deleted);
 			internals.onChange?.(this.getText());
 			this.tui.requestRender();
 			return;
@@ -903,15 +1046,12 @@ export class ViEditor extends CustomEditor {
 			}
 		}
 		this.deleteFlatRange(s, e);
-		this.internals().lastAction = "kill";
 	}
 
 	private deleteFlatRange(sFlat: number, eFlat: number): void {
 		if (eFlat <= sFlat) return;
-		// the delete killed nothing into the register — treat the newest
-		// ring entry as charwise from here on (dw & co. never refresh it)
-		this.linewiseRegister = false;
 		const internals = this.internals();
+		const removed = this.flatText().slice(sFlat, eFlat);
 		const s = this.flatPos(sFlat);
 		const e = this.flatPos(eFlat);
 		const lines = internals.state.lines;
@@ -928,6 +1068,7 @@ export class ViEditor extends CustomEditor {
 		const merged = lines[s.line] ?? "";
 		internals.state.cursorLine = s.line;
 		internals.setCursorCol(Math.min(s.col, merged.length));
+		this.noteClipboardCut(removed);
 		internals.onChange?.(this.getText());
 		this.tui.requestRender();
 	}

@@ -1,6 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { ViEditor } from "../pi/extensions/vi-editor.ts";
+import {
+	setSystemClipboard,
+	type SystemClipboardIo,
+	ViEditor,
+} from "../pi/extensions/vi-editor.ts";
 
 function themeFg(token: string, text: string): string {
 	const colors: Record<string, number> = {
@@ -42,6 +46,48 @@ function typeText(editor: ViEditor, text: string): void {
 	for (const ch of text) {
 		editor.handleInput(ch);
 	}
+}
+
+// Clipboard fakes at file scope: every test in both describes sees a
+// fresh, empty clipboard unless it overrides clipRead. null = no
+// system source answers, so p falls back to the shadow of the last
+// cut. The hooks sit at file scope so the overlay describes get them
+// too (their x/ctrl+e paths now cut to the clipboard as well).
+let clipWrites: string[];
+let clipRead: string | null;
+let pendingRead: Promise<string | null> | null;
+
+function installFakeClipboard(): void {
+	setSystemClipboard({
+		read: async () => pendingRead ?? clipRead,
+		write: async (text) => {
+			clipWrites.push(text);
+		},
+	});
+}
+
+beforeEach(() => {
+	clipWrites = [];
+	clipRead = null;
+	pendingRead = null;
+	installFakeClipboard();
+});
+
+afterEach(() => {
+	setSystemClipboard(undefined);
+});
+
+/** Drain clipboard microtask chains without a text condition. */
+async function flush(): Promise<void> {
+	for (let i = 0; i < 5; i++) {
+		await new Promise((resolve) => setTimeout(resolve, 0));
+	}
+}
+
+/** Drain the paste chain and demand the pasted text as the result. */
+async function settlePaste(editor: ViEditor, want: string): Promise<void> {
+	await flush();
+	expect(editor.getText()).toBe(want);
 }
 
 /** Raw index of the fake-cursor marker in the first rendered line. */
@@ -183,19 +229,31 @@ describe("vi editor prompt overlay cursor", () => {
 	});
 });
 
-describe("vi editor p: put (paste) the register", () => {
-	it("puts a yanked line below the cursor", () => {
+describe("vi editor p: puts the system clipboard", () => {
+	it("puts a yanked line below the cursor (shadow fallback)", async () => {
 		const editor = makeEditor();
 		editor.focused = true;
 		typeText(editor, "abc");
 		editor.handleInput("\x1b"); // normal mode
 		typeText(editor, "yy");
 		editor.handleInput("p");
-		expect(editor.getText()).toBe("abc\nabc");
+		await settlePaste(editor, "abc\nabc");
 		expect(editor.getCursor()).toEqual({ line: 1, col: 0 });
 	});
 
-	it("repeats p without re-accumulating the register", () => {
+	it("puts a read-back clipboard equal to the yanked line", async () => {
+		const editor = makeEditor();
+		editor.focused = true;
+		typeText(editor, "abc");
+		editor.handleInput("\x1b");
+		typeText(editor, "yy");
+		clipRead = "abc";
+		editor.handleInput("p");
+		await settlePaste(editor, "abc\nabc");
+		expect(editor.getCursor()).toEqual({ line: 1, col: 0 });
+	});
+
+	it("queues each p and applies them in order", async () => {
 		const editor = makeEditor();
 		editor.focused = true;
 		typeText(editor, "abc");
@@ -203,11 +261,29 @@ describe("vi editor p: put (paste) the register", () => {
 		typeText(editor, "yy");
 		editor.handleInput("p");
 		editor.handleInput("p");
-		expect(editor.getText()).toBe("abc\nabc\nabc");
+		await settlePaste(editor, "abc\nabc\nabc");
 		expect(editor.getCursor()).toEqual({ line: 2, col: 0 });
 	});
 
-	it("moves a line with dd then p", () => {
+	it("applies a paste once its read resolves, not on keypress", async () => {
+		const editor = makeEditor();
+		editor.focused = true;
+		typeText(editor, "abc");
+		editor.handleInput("\x1b");
+		typeText(editor, "yy");
+		let releaseRead: (value: string | null) => void = () => {};
+		pendingRead = new Promise((resolve) => {
+			releaseRead = resolve;
+		});
+		editor.handleInput("p");
+		editor.handleInput("p");
+		await flush();
+		expect(editor.getText()).toBe("abc");
+		releaseRead("abc");
+		await settlePaste(editor, "abc\nabc\nabc");
+	});
+
+	it("moves a line with dd then p", async () => {
 		const editor = makeEditor();
 		editor.focused = true;
 		typeText(editor, "cc");
@@ -221,11 +297,11 @@ describe("vi editor p: put (paste) the register", () => {
 		typeText(editor, "dd");
 		expect(editor.getText()).toBe("aa\ncc");
 		editor.handleInput("p");
-		expect(editor.getText()).toBe("aa\ncc\nbb");
+		await settlePaste(editor, "aa\ncc\nbb");
 		expect(editor.getCursor()).toEqual({ line: 2, col: 0 });
 	});
 
-	it("puts a multi-line register on its own lines below", () => {
+	it("puts the most recent cut below (last cut wins)", async () => {
 		const editor = makeEditor();
 		editor.focused = true;
 		typeText(editor, "cc");
@@ -236,27 +312,28 @@ describe("vi editor p: put (paste) the register", () => {
 		editor.handleInput("o");
 		typeText(editor, "bb");
 		editor.handleInput("\x1b"); // aa | bb | cc, cursor on bb
-		typeText(editor, "dd");
-		typeText(editor, "dd"); // consecutive kills accumulate: bb\ncc
+		typeText(editor, "dd"); // cuts bb
+		expect(editor.getText()).toBe("aa\ncc");
+		typeText(editor, "dd"); // cuts cc — no accumulation, last wins
 		expect(editor.getText()).toBe("aa");
 		editor.handleInput("p");
-		expect(editor.getText()).toBe("aa\nbb\ncc");
+		await settlePaste(editor, "aa\ncc");
 		expect(editor.getCursor()).toEqual({ line: 1, col: 0 });
 	});
 
-	it("puts charwise content after the cursor character", () => {
+	it("puts charwise content after the cursor character", async () => {
 		const editor = makeEditor();
 		editor.focused = true;
 		typeText(editor, "hello");
 		editor.handleInput("\x1b");
 		typeText(editor, "ll");
-		editor.handleInput("D"); // ring: "llo", buffer "he"
+		editor.handleInput("D"); // clipboard: "llo", buffer "he"
 		editor.handleInput("p");
-		expect(editor.getText()).toBe("hello");
+		await settlePaste(editor, "hello");
 		expect(editor.getCursor()).toEqual({ line: 0, col: 4 });
 	});
 
-	it("takes a charwise paste at column 0 on an empty line", () => {
+	it("takes a charwise paste at column 0 on an empty line", async () => {
 		const editor = makeEditor();
 		editor.focused = true;
 		typeText(editor, "hello");
@@ -267,50 +344,131 @@ describe("vi editor p: put (paste) the register", () => {
 		editor.handleInput("D"); // kills "hello", both lines empty
 		editor.handleInput("\x1b[B"); // down to the empty line
 		editor.handleInput("p");
-		expect(editor.getText()).toBe("\nhello");
+		await settlePaste(editor, "\nhello");
 		expect(editor.getCursor()).toEqual({ line: 1, col: 4 });
 	});
 
-	it("puts the cursor on the first non-blank of a pasted line", () => {
+	it("puts the cursor on the first non-blank of a pasted line", async () => {
 		const editor = makeEditor();
 		editor.focused = true;
 		typeText(editor, "  x");
 		editor.handleInput("\x1b");
 		typeText(editor, "yy");
 		editor.handleInput("p");
-		expect(editor.getText()).toBe("  x\n  x");
+		await settlePaste(editor, "  x\n  x");
 		expect(editor.getCursor()).toEqual({ line: 1, col: 2 });
 	});
 
-	it("rests on the last char when a pasted line is all blank", () => {
+	it("rests on the last char when a pasted line is all blank", async () => {
 		const editor = makeEditor();
 		editor.focused = true;
 		typeText(editor, "   ");
 		editor.handleInput("\x1b");
 		typeText(editor, "yy");
 		editor.handleInput("p");
-		expect(editor.getText()).toBe("   \n   ");
+		await settlePaste(editor, "   \n   ");
 		expect(editor.getCursor()).toEqual({ line: 1, col: 2 });
 	});
 
-	it("is a no-op with an empty register", () => {
+	it("is a no-op with an empty clipboard and no shadow", async () => {
 		const editor = makeEditor();
 		editor.focused = true;
 		editor.handleInput("\x1b");
 		editor.handleInput("p");
-		expect(editor.getText()).toBe("");
+		await settlePaste(editor, "");
 		expect(editor.getCursor()).toEqual({ line: 0, col: 0 });
 	});
 
-	it("undoes the paste with ctrl+-", () => {
+	it("undoes the paste with ctrl+-", async () => {
 		const editor = makeEditor();
 		editor.focused = true;
 		typeText(editor, "abc");
 		editor.handleInput("\x1b");
 		typeText(editor, "yy");
 		editor.handleInput("p");
-		expect(editor.getText()).toBe("abc\nabc");
+		await settlePaste(editor, "abc\nabc");
 		editor.handleInput("\x1f"); // ctrl+-
 		expect(editor.getText()).toBe("abc");
+	});
+
+	it("records each cut on the system clipboard", async () => {
+		const editor = makeEditor();
+		editor.focused = true;
+		typeText(editor, "hello");
+		editor.handleInput("\x1b");
+		typeText(editor, "yy");
+		editor.handleInput("x");
+		await flush();
+		expect(clipWrites).toEqual(["hello", "o"]);
+	});
+
+	it("pastes what x cut, after the cursor", async () => {
+		const editor = makeEditor();
+		editor.focused = true;
+		typeText(editor, "hello");
+		editor.handleInput("\x1b");
+		editor.handleInput("x");
+		editor.handleInput("p");
+		await settlePaste(editor, "hello");
+		expect(editor.getCursor()).toEqual({ line: 0, col: 4 });
+	});
+
+	it("pastes what pi's ctrl+u cut to the clipboard", async () => {
+		const editor = makeEditor();
+		editor.focused = true;
+		typeText(editor, "hello");
+		editor.handleInput("\x1b");
+		await flush();
+		editor.handleInput("\x15"); // ctrl+u: cut to line start
+		expect(editor.getText()).toBe("o");
+		editor.handleInput("p");
+		await settlePaste(editor, "ohell");
+		expect(editor.getCursor()).toEqual({ line: 0, col: 4 });
+	});
+
+	it("pastes external clipboard content charwise after the cursor", async () => {
+		const editor = makeEditor();
+		editor.focused = true;
+		typeText(editor, "abc");
+		editor.handleInput("\x1b");
+		editor.handleInput("0");
+		clipRead = "xyz";
+		editor.handleInput("p");
+		await settlePaste(editor, "axyzbc");
+		expect(editor.getCursor()).toEqual({ line: 0, col: 4 });
+	});
+
+	it("splits multi-line external content inline, cursor at rest", async () => {
+		const editor = makeEditor();
+		editor.focused = true;
+		typeText(editor, "ab");
+		editor.handleInput("\x1b");
+		editor.handleInput("0");
+		clipRead = "hi\n";
+		editor.handleInput("p");
+		await settlePaste(editor, "ahi\nb");
+		expect(editor.getCursor()).toEqual({ line: 1, col: 0 });
+	});
+
+	it("ctrl+y pastes the clipboard at the cursor (normal mode)", async () => {
+		const editor = makeEditor();
+		editor.focused = true;
+		typeText(editor, "ab");
+		editor.handleInput("\x1b");
+		editor.handleInput("0");
+		clipRead = "xyz";
+		editor.handleInput("\x19"); // ctrl+y
+		await settlePaste(editor, "xyzab");
+		expect(editor.getCursor()).toEqual({ line: 0, col: 3 });
+	});
+
+	it("ctrl+y pastes the clipboard at the caret (insert mode)", async () => {
+		const editor = makeEditor();
+		editor.focused = true;
+		typeText(editor, "ab");
+		clipRead = "xyz";
+		editor.handleInput("\x19"); // ctrl+y
+		await settlePaste(editor, "abxyz");
+		expect(editor.getCursor()).toEqual({ line: 0, col: 5 });
 	});
 });

@@ -76,6 +76,29 @@
   — consistent with pi's `moveCursor` clearing it) and so pi's `alt+y`
   yank-pop stays inert after `p` (its deletion assumes pi's yank cursor
   placement, one past vim's). PlanEditor inherits the key.
+- 1.16.0 replaces the kill-ring register with the system clipboard
+  (user request: "all cut and paste operations only use the system
+  clipboard. not multiple registers etc."). ONE register: every cut
+  writes pi's `copyToClipboard` (root export, native tools, OSC 52
+  for remote/headless sessions) and reads go through a local spawn
+  reader (wl-paste/xclip/xsel/termux, then pi-tui's native
+  clipboard) — `readClipboardText` is not root-exported, so the read
+  candidates are reimplemented in `lib/system-clipboard.ts`. Cuts:
+  all vi ops plus a watcher wrapper around pi's delete methods
+  (handleBackspace, handleForwardDelete, ctrl+k, ctrl+u, ctrl+w,
+  alt+d) capturing removed text via `diffRemoved` (flat before/after
+  diff). Pastes: `p` (after cursor char; linewise-below iff the
+  read-back equals the linewise shadow of a `dd`/`yy`) and ctrl+y
+  (intercepted in both modes, pi-style paste at cursor). When reads
+  are impossible (headless box: no DISPLAY/Wayland, native needs
+  X11), an in-editor shadow of the last cut is the fallback, so `p`
+  on this machine always pastes the last cut. Writes are serialized
+  in a bridge; reads wait for queued writes; repeated p queues one
+  paste per read. The kill ring has no reader left (pi's alt+y
+  yank-pop unreachable). vitest's pi-coding-agent alias now points
+  at the real dist/index.js (root export surface — CustomEditor +
+  copyToClipboard — exactly what pi's own jiti alias resolves), and
+  test hooks install clipboard fakes at file scope.
 
 ## Reverts
 

@@ -16,6 +16,7 @@ TRACKED_FILES=(
   extensions/lib/plan-mode-security.ts
   extensions/lib/plan-mode-context.ts
   extensions/lib/done-sound.ts
+  extensions/lib/system-clipboard.ts
   extensions/sounds/ui-hover-glass-ping.mp3
   npm/package.json
   npm/package-lock.json

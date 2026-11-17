@@ -7,9 +7,12 @@ import { defineConfig } from "vitest/config";
  * The TUI tests import vi-editor.ts, which imports the installed pi
  * packages. pi loads its extensions through its own module graph, so
  * the packages are not repository dependencies — resolve them the way
- * pi runs: a local install wins, then the executable's global lib
- * tree (~/.nvm/versions/node/vX.Y.Z/lib/node_modules/...), or
- * PI_PACKAGE_ROOT may point at the package directly.
+ * pi runs. pi-coding-agent resolves to its real root entry (like pi's
+ * own jiti alias does) so the extension gets the actual export
+ * surface, CustomEditor included, instead of a single module. pi-tui
+ * resolves to its index. A local install wins, then the executable's
+ * global lib tree (~/.nvm/versions/node/vX.Y.Z/lib/node_modules/...),
+ * or PI_PACKAGE_ROOT may point at the package directly.
  */
 function resolvePiPackageRoot(): string {
 	const override = process.env.PI_PACKAGE_ROOT;
@@ -49,10 +52,7 @@ export default defineConfig({
 		alias: [
 			{
 				find: /^@earendil-works\/pi-coding-agent$/,
-				replacement: path.join(
-					piPackageRoot,
-					"dist/modes/interactive/components/custom-editor.js",
-				),
+				replacement: path.join(piPackageRoot, "dist/index.js"),
 			},
 			{
 				find: /^@earendil-works\/pi-tui$/,
