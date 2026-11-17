@@ -128,6 +128,14 @@ vi-style modal editing for the prompt, adapted from pi's bundled
   linewise register does (newline-separated for `dd`/`yy`), so `ctrl+y`
   pastes them back; a motion in between starts a fresh kill. Undo works
   stepwise.
+- **p**: puts (pastes) the kill ring register, as in vim: linewise
+  content (`dd`/`yy`, or any entry carrying newlines) goes on its own
+  lines below the cursor line, charwise content (`d$`/`D`) right after
+  the cursor character; the cursor rests on the last pasted character
+  (first non-blank of the pasted block for linewise). Undoable with
+  `ctrl+-`; pasting never bridges kills — a following kill starts a
+  fresh ring entry (dw/db/diw/daw never refresh the register, matching
+  pi's kill ring, so `p` keeps pasting the previous entry)
 - control sequences (`ctrl+c`, `shift+tab`, autocomplete keys, ...) reach
   pi in both modes
 - a `NORMAL` / `INSERT` / `SCROLL` label is rendered on the editor's bottom
@@ -280,7 +288,10 @@ pulling in the pi runtime:
   last character, `x` works from the phantom end column and rests on
   the last remaining char, insert typing keeps the end-cursor look,
   the border keeps its mode label and the fullscreen "↓ Jump to latest
-  message" badge stays blanked across renders. Imports the installed
+  message" badge stays blanked across renders, `p` puts the kill ring
+  (linewise below the cursor line for `dd`/`yy`, charwise after the
+  cursor char for `d$`, cursor rested, repeats without bridging kills,
+  undoable). Imports the installed
   pi packages via `vitest.config.ts` aliases; set `PI_PACKAGE_ROOT` if
   the package cannot be found
 - everything in `lib/` is pure; the remaining TUI layer (renderers,

@@ -182,3 +182,135 @@ describe("vi editor prompt overlay cursor", () => {
 		expect(lines[lines.length - 1].endsWith(" NORMAL ")).toBe(true);
 	});
 });
+
+describe("vi editor p: put (paste) the register", () => {
+	it("puts a yanked line below the cursor", () => {
+		const editor = makeEditor();
+		editor.focused = true;
+		typeText(editor, "abc");
+		editor.handleInput("\x1b"); // normal mode
+		typeText(editor, "yy");
+		editor.handleInput("p");
+		expect(editor.getText()).toBe("abc\nabc");
+		expect(editor.getCursor()).toEqual({ line: 1, col: 0 });
+	});
+
+	it("repeats p without re-accumulating the register", () => {
+		const editor = makeEditor();
+		editor.focused = true;
+		typeText(editor, "abc");
+		editor.handleInput("\x1b");
+		typeText(editor, "yy");
+		editor.handleInput("p");
+		editor.handleInput("p");
+		expect(editor.getText()).toBe("abc\nabc\nabc");
+		expect(editor.getCursor()).toEqual({ line: 2, col: 0 });
+	});
+
+	it("moves a line with dd then p", () => {
+		const editor = makeEditor();
+		editor.focused = true;
+		typeText(editor, "cc");
+		editor.handleInput("\x1b");
+		editor.handleInput("O"); // open a line above, insert mode
+		typeText(editor, "aa");
+		editor.handleInput("\x1b");
+		editor.handleInput("o"); // open a line below, insert mode
+		typeText(editor, "bb");
+		editor.handleInput("\x1b"); // buffer: aa | bb | cc, cursor on bb
+		typeText(editor, "dd");
+		expect(editor.getText()).toBe("aa\ncc");
+		editor.handleInput("p");
+		expect(editor.getText()).toBe("aa\ncc\nbb");
+		expect(editor.getCursor()).toEqual({ line: 2, col: 0 });
+	});
+
+	it("puts a multi-line register on its own lines below", () => {
+		const editor = makeEditor();
+		editor.focused = true;
+		typeText(editor, "cc");
+		editor.handleInput("\x1b");
+		editor.handleInput("O");
+		typeText(editor, "aa");
+		editor.handleInput("\x1b");
+		editor.handleInput("o");
+		typeText(editor, "bb");
+		editor.handleInput("\x1b"); // aa | bb | cc, cursor on bb
+		typeText(editor, "dd");
+		typeText(editor, "dd"); // consecutive kills accumulate: bb\ncc
+		expect(editor.getText()).toBe("aa");
+		editor.handleInput("p");
+		expect(editor.getText()).toBe("aa\nbb\ncc");
+		expect(editor.getCursor()).toEqual({ line: 1, col: 0 });
+	});
+
+	it("puts charwise content after the cursor character", () => {
+		const editor = makeEditor();
+		editor.focused = true;
+		typeText(editor, "hello");
+		editor.handleInput("\x1b");
+		typeText(editor, "ll");
+		editor.handleInput("D"); // ring: "llo", buffer "he"
+		editor.handleInput("p");
+		expect(editor.getText()).toBe("hello");
+		expect(editor.getCursor()).toEqual({ line: 0, col: 4 });
+	});
+
+	it("takes a charwise paste at column 0 on an empty line", () => {
+		const editor = makeEditor();
+		editor.focused = true;
+		typeText(editor, "hello");
+		editor.handleInput("\x1b");
+		editor.handleInput("o");
+		editor.handleInput("\x1b"); // second line, empty
+		editor.handleInput("\x1b[A"); // up
+		editor.handleInput("D"); // kills "hello", both lines empty
+		editor.handleInput("\x1b[B"); // down to the empty line
+		editor.handleInput("p");
+		expect(editor.getText()).toBe("\nhello");
+		expect(editor.getCursor()).toEqual({ line: 1, col: 4 });
+	});
+
+	it("puts the cursor on the first non-blank of a pasted line", () => {
+		const editor = makeEditor();
+		editor.focused = true;
+		typeText(editor, "  x");
+		editor.handleInput("\x1b");
+		typeText(editor, "yy");
+		editor.handleInput("p");
+		expect(editor.getText()).toBe("  x\n  x");
+		expect(editor.getCursor()).toEqual({ line: 1, col: 2 });
+	});
+
+	it("rests on the last char when a pasted line is all blank", () => {
+		const editor = makeEditor();
+		editor.focused = true;
+		typeText(editor, "   ");
+		editor.handleInput("\x1b");
+		typeText(editor, "yy");
+		editor.handleInput("p");
+		expect(editor.getText()).toBe("   \n   ");
+		expect(editor.getCursor()).toEqual({ line: 1, col: 2 });
+	});
+
+	it("is a no-op with an empty register", () => {
+		const editor = makeEditor();
+		editor.focused = true;
+		editor.handleInput("\x1b");
+		editor.handleInput("p");
+		expect(editor.getText()).toBe("");
+		expect(editor.getCursor()).toEqual({ line: 0, col: 0 });
+	});
+
+	it("undoes the paste with ctrl+-", () => {
+		const editor = makeEditor();
+		editor.focused = true;
+		typeText(editor, "abc");
+		editor.handleInput("\x1b");
+		typeText(editor, "yy");
+		editor.handleInput("p");
+		expect(editor.getText()).toBe("abc\nabc");
+		editor.handleInput("\x1f"); // ctrl+-
+		expect(editor.getText()).toBe("abc");
+	});
+});

@@ -30,6 +30,11 @@
  *     line (D is the d$ alias), yank (copy) the current line.
  *     Repeated dd/yy accumulate with a newline and land in pi's kill
  *     ring, so ctrl+y pastes them.
+ *   - p: put (paste) the kill ring register: linewise content (dd /
+ *     yy, or any entry with newlines) goes on its own lines below the
+ *     cursor line, charwise content (d$ / D) right after the cursor
+ *     character; the cursor rests on the last pasted character, as in
+ *     vim. Undoable via ctrl+-.
  *   - the current mode is labeled on the editor's bottom border
  *   - control sequences (ctrl+c, shift+tab, autocomplete keys, ...)
  *     reach pi in both modes
@@ -125,6 +130,10 @@ export class ViEditor extends CustomEditor {
 	private scrollMode = false;
 	private modeBeforeScroll: "normal" | "insert" = "insert";
 	private pendingViOp: string | null = null;
+	// the kill ring's newest entry came from dd / yy (vim's linewise
+	// register): p puts it below the cursor line, anything else after
+	// the cursor char
+	private linewiseRegister = false;
 
 	protected promptText = PROMPT;
 	protected promptWidth = PROMPT_WIDTH;
@@ -354,6 +363,14 @@ export class ViEditor extends CustomEditor {
 		if (data === "D") {
 			// vim: delete from cursor to end of line (same as d$)
 			this.runViDelete("d$");
+			return;
+		}
+
+		// vim: p puts the kill ring register after the cursor — a
+		// linewise register (dd / yy) on its own lines below, charwise
+		// content after the character under the cursor
+		if (data === "p") {
+			this.runViPut();
 			return;
 		}
 
@@ -648,6 +665,53 @@ export class ViEditor extends CustomEditor {
 		}
 		internals.killRing.push(line, { prepend: false, accumulate: wasKill });
 		internals.lastAction = "kill";
+		this.linewiseRegister = true;
+		this.tui.requestRender();
+	}
+
+	// p: put (paste) the kill ring's most recent entry, like vim: a
+	// linewise register (dd / yy, or any entry carrying newlines) goes
+	// on its own lines below the cursor line, a charwise register is
+	// inserted right after the character under the cursor (a phantom
+	// end column behaves as on the last char; an empty line takes the
+	// paste at column 0). The cursor rests on the last pasted char —
+	// the first non-blank of the pasted block for linewise, the last
+	// char when its first line is all blank, like vim's ^. Undoable
+	// via ctrl+-. lastAction is cleared so a following kill starts a
+	// fresh ring entry (pasting does not bridge kills) — which also
+	// keeps pi's alt+y yank-pop inert after p, since pi's yank cursor
+	// placement differs from vim's.
+	private runViPut(): void {
+		const internals = this.internals();
+		const text = internals.killRing.peek();
+		if (!text) return;
+		this.syncHistoryBrowse();
+		internals.pushUndoSnapshot();
+		const lines = internals.state.lines;
+		if (text.includes("\n") || this.linewiseRegister) {
+			const pasted = text.split("\n");
+			lines.splice(internals.state.cursorLine + 1, 0, ...pasted);
+			internals.state.cursorLine += 1;
+			const first = pasted[0] ?? "";
+			const nonBlank = first.search(/\S/);
+			internals.setCursorCol(
+				nonBlank === -1 ? Math.max(0, first.length - 1) : nonBlank,
+			);
+			internals.lastAction = null;
+			internals.onChange?.(this.getText());
+			this.tui.requestRender();
+			return;
+		}
+		const line = lines[internals.state.cursorLine] ?? "";
+		const insertCol =
+			line.length === 0
+				? 0
+				: Math.min(internals.state.cursorCol, line.length - 1) + 1;
+		lines[internals.state.cursorLine] =
+			line.slice(0, insertCol) + text + line.slice(insertCol);
+		internals.setCursorCol(insertCol + text.length - 1);
+		internals.lastAction = null;
+		internals.onChange?.(this.getText());
 		this.tui.requestRender();
 	}
 
@@ -704,6 +768,7 @@ export class ViEditor extends CustomEditor {
 			internals.killRing.push(deleted, { prepend: false, accumulate: wasKill });
 			internals.onChange?.(this.getText());
 			internals.lastAction = "kill";
+			this.linewiseRegister = true;
 			this.tui.requestRender();
 			return;
 		}
@@ -726,6 +791,7 @@ export class ViEditor extends CustomEditor {
 				internals.killRing.push(deleted, { prepend: false, accumulate: wasKill });
 			}
 			internals.lastAction = "kill";
+			this.linewiseRegister = false;
 			internals.onChange?.(this.getText());
 			this.tui.requestRender();
 			return;
@@ -842,6 +908,9 @@ export class ViEditor extends CustomEditor {
 
 	private deleteFlatRange(sFlat: number, eFlat: number): void {
 		if (eFlat <= sFlat) return;
+		// the delete killed nothing into the register — treat the newest
+		// ring entry as charwise from here on (dw & co. never refresh it)
+		this.linewiseRegister = false;
 		const internals = this.internals();
 		const s = this.flatPos(sFlat);
 		const e = this.flatPos(eFlat);

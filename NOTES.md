@@ -59,6 +59,23 @@
   `bold(fg(...))` the same way), gated by the new `promptBold` flag;
   PlanEditor's `plan> ` inherits it in the warning color. The cursor
   offset math is unaffected (raw length of the composed prefix).
+- 1.15.0 adds `p` to vi normal mode: put (paste) pi's kill ring like
+  vim's unnamed register. A `linewiseRegister` flag on ViEditor tracks
+  whether the ring's newest entry came from `dd`/`yy` (always set
+  true there; `d$`/`D` and the never-pushing dw/db/diw/daw family set
+  it false), because a single-line linewise entry carries no newline
+  and the move-line idiom (`dd`, move, `p`) must paste the line below
+  the cursor. Linewise content (flag, or the entry carries newlines)
+  goes on its own lines below the cursor line, cursor on the first
+  non-blank char (last char when all-blank, like `^`); charwise content
+  is inserted right after the cursor character (a phantom end column
+  behaves as on the last char, empty lines take the paste at column
+  0), cursor resting on the last pasted char. An undo snapshot is
+  pushed (`ctrl+-` undoes the paste). `lastAction` is cleared so a
+  later kill starts a fresh ring entry (pasting does not bridge kills
+  — consistent with pi's `moveCursor` clearing it) and so pi's `alt+y`
+  yank-pop stays inert after `p` (its deletion assumes pi's yank cursor
+  placement, one past vim's). PlanEditor inherits the key.
 
 ## Reverts
 
