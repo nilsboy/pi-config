@@ -8,8 +8,11 @@
  *   - k / j: previous / next prompt from history (zsh vi-style)
  *   - i / a: enter insert mode (a moves right first); A: append at end
  *     of line
- *   - h / l: cursor left / right; 0 / $: line start / end; x: delete
- *     char
+ *   - h / l: cursor left / right; 0: line start; $: line end (the
+ *     cursor rests on the last character, as in vim); x deletes the
+ *     char under the cursor — a phantom end column (recall's "end"
+ *     placement, ctrl+e) counts as on the last char, and the cursor
+ *     rests on the last remaining character afterwards
  *   - X: delete the character before the cursor
  *   - w / W / b / B: start of next / previous word (word vs. WORD)
  *   - dw / dW / db / dB: delete to the next / previous word boundary
@@ -90,8 +93,6 @@ const NORMAL_KEYS: Record<string, string | null> = {
 	h: "\x1b[D", // left
 	l: "\x1b[C", // right
 	"0": "\x01", // line start
-	$: "\x05", // line end
-	x: "\x1b[3~", // delete char
 	i: null, // insert mode
 	a: null, // append (insert + right)
 };
@@ -142,13 +143,16 @@ export class ViEditor extends CustomEditor {
 		// Editor.layoutText is typed private in pi-tui's .d.ts, so the
 		// prompt overlay is installed as an instance override; runtime
 		// dispatch via `this` is unaffected. The prompt (default red `> `)
-		// renders in the theme's error color; visible width is ANSI-aware,
-		// but the cursor position is a raw string index, so it must
-		// advance by the styled prefix's full length. The full theme comes
-		// in separately because the editor factory only hands over the
-		// editor-theme subset (no fg), as learned from the plan> prompt.
-		// Subclasses may re-point the fields after super(); the closures
-		// read them dynamically, so a late change applies cleanly.
+		// renders in the theme's error color; the cursor position is a raw
+		// string index, so it advances by the styled prefix's raw length
+		// (which already contains the two visible prompt columns — adding
+		// the width again shifted every drawn cursor 2 columns right of
+		// the true cursor, breaking history recall + normal-mode editing).
+		// The full theme comes in separately because the editor factory
+		// only hands over the editor-theme subset (no fg), as learned from
+		// the plan> prompt. Subclasses may re-point the fields after
+		// super(); the closures read them dynamically, so a late change
+		// applies cleanly.
 		if (typeof fullTheme?.fg === "function") {
 			this.promptPrefixStyle = fullTheme;
 		}
@@ -178,7 +182,7 @@ export class ViEditor extends CustomEditor {
 					text: promptPrefix + first.text,
 					cursorPos:
 						first.cursorPos !== undefined
-							? first.cursorPos + promptPrefixLen + this.promptWidth
+							? first.cursorPos + promptPrefixLen
 							: undefined,
 				};
 			}
@@ -309,6 +313,41 @@ export class ViEditor extends CustomEditor {
 		if (data === "D") {
 			// vim: delete from cursor to end of line (same as d$)
 			this.runViDelete("d$");
+			return;
+		}
+
+		// vim: $ rests the cursor on the line's last character. pi's line
+		// end (ctrl+e) keeps a phantom column one past it — normal mode
+		// never rests there, so $ clamps to the last char instead of
+		// forwarding ctrl+e.
+		if (data === "$") {
+			const internals = this.internals();
+			const line = internals.state.lines[internals.state.cursorLine] ?? "";
+			if (line.length > 0) {
+				internals.setCursorCol(line.length - 1);
+			}
+			return;
+		}
+
+		// vim: x deletes the character under the cursor. A phantom end
+		// column (recall "end" placement, ctrl+e) behaves as on the last
+		// char, like in runViDelete, and the cursor rests on the last
+		// remaining character afterwards.
+		if (data === "x") {
+			const internals = this.internals();
+			const line = internals.state.lines[internals.state.cursorLine] ?? "";
+			if (line.length > 0 && internals.state.cursorCol >= line.length) {
+				internals.setCursorCol(line.length - 1);
+			}
+			super.handleInput("\x1b[3~"); // deleteCharForward
+			const rest =
+				internals.state.lines[internals.state.cursorLine] ?? "";
+			if (
+				rest.length > 0 &&
+				internals.state.cursorCol >= rest.length
+			) {
+				internals.setCursorCol(rest.length - 1);
+			}
 			return;
 		}
 

@@ -1,0 +1,63 @@
+import { createRequire } from "node:module";
+import { existsSync } from "node:fs";
+import path from "node:path";
+import { defineConfig } from "vitest/config";
+
+/**
+ * The TUI tests import vi-editor.ts, which imports the installed pi
+ * packages. pi loads its extensions through its own module graph, so
+ * the packages are not repository dependencies — resolve them the way
+ * pi runs: a local install wins, then the executable's global lib
+ * tree (~/.nvm/versions/node/vX.Y.Z/lib/node_modules/...), or
+ * PI_PACKAGE_ROOT may point at the package directly.
+ */
+function resolvePiPackageRoot(): string {
+	const override = process.env.PI_PACKAGE_ROOT;
+	if (override) {
+		return override;
+	}
+	const local = createRequire(path.join(process.cwd(), "package.json"));
+	try {
+		return path.dirname(
+			local.resolve("@earendil-works/pi-coding-agent/package.json"),
+		);
+	} catch {
+		// no local install, fall through to the global tree
+	}
+	const fromExecutable = path.join(
+		process.execPath,
+		"../../lib/node_modules/@earendil-works/pi-coding-agent",
+	);
+	if (existsSync(fromExecutable)) {
+		return fromExecutable;
+	}
+	throw new Error(
+		"Cannot locate @earendil-works/pi-coding-agent for the vi-editor " +
+			"TUI tests; set PI_PACKAGE_ROOT to the installed package",
+	);
+}
+
+const piPackageRoot = resolvePiPackageRoot();
+const piTuiRoot = path.dirname(
+	createRequire(path.join(piPackageRoot, "package.json")).resolve(
+		"@earendil-works/pi-tui/package.json",
+	),
+);
+
+export default defineConfig({
+	resolve: {
+		alias: [
+			{
+				find: /^@earendil-works\/pi-coding-agent$/,
+				replacement: path.join(
+					piPackageRoot,
+					"dist/modes/interactive/components/custom-editor.js",
+				),
+			},
+			{
+				find: /^@earendil-works\/pi-tui$/,
+				replacement: path.join(piTuiRoot, "dist/index.js"),
+			},
+		],
+	},
+});

@@ -98,7 +98,12 @@ vi-style modal editing for the prompt, adapted from pi's bundled
   leaving insert also parks the cursor on the last character, as in vim)
 - `i` insert, `a` append (moves right first), `A` append at end of line;
   `k`/`j` previous/next prompt from history (zsh vi-style); `h`/`l` left /
-  right; `0`/`$` line start/end (`ctrl+a`/`ctrl+e`); `x` delete char
+  right; `0` line start (`ctrl+a`); `$` line end with the cursor resting on
+  the last character, as in vim; `x` deletes the char under the cursor — a
+  phantom end column (recall's "end" placement, `ctrl+e`) counts as on the
+  last char, and the cursor rests on the last remaining char afterwards
+  (1.12.2: this, plus the fixed cursor math below, is what had made
+  history recall + move + edit look broken around the `>` prompt)
 - **word motions and text objects**: `w`/`W` start of next word/WORD,
   `b`/`B` start of previous word/WORD, `e`/`E` end of word/WORD; `dw`/`dW`
   delete to the next boundary, `db`/`dB` to the previous; `diw`/`diW`
@@ -130,7 +135,12 @@ vi-style modal editing for the prompt, adapted from pi's bundled
 - **red `> ` prompt**: the editor prefixes the input with a red `> `
   (theme error token), the same overlay trick as plan-mode's
   warning-colored `plan> ` prompt; wrapping, cursor math and first-line
-  mouse clicks account for the two prompt columns
+  mouse clicks account for the two prompt columns. The drawn cursor is
+  offset by the styled prefix's raw string length only — 1.12.1 and
+  earlier added the two prompt columns again, which shifted every drawn
+  cursor 2 columns right of the real cursor position (invisible while
+  insert-typing at line end, wrong everywhere in normal mode; unit-
+  tested in `tests/vi-editor.test.ts`)
 - **Scroll mode** for the transcript: `ctrl+b` or `ctrl+f` enters, kept in
   the editor so it works anywhere (also during streaming, and from the
   `plan>` editor). While in scroll mode: `j`/`k` or arrows scroll one line,
@@ -213,7 +223,9 @@ markdown docs stay at the root:
 │   ├── plan-mode-security.test.ts
 │   ├── plan-mode-context.test.ts
 │   ├── done-sound.test.ts
+│   ├── vi-editor.test.ts
 │   └── sync-script.test.ts
+├── vitest.config.ts
 └── scripts/sync.sh
 ```
 
@@ -243,10 +255,11 @@ markdown docs stay at the root:
 
 ## Testing
 
-`npm test` runs vitest at the repository root. The pure logic of the
-extensions lives in `pi/extensions/lib/` — a subdirectory without an
-index file, which pi's extension loader ignores — so it can be imported
-and tested without pulling in the pi runtime:
+`npm test` runs vitest at the repository root (config:
+`vitest.config.ts`). The pure logic of the extensions lives in
+`pi/extensions/lib/` — a subdirectory without an index file, which pi's
+extension loader ignores — so it can be imported and tested without
+pulling in the pi runtime:
 
 - `tests/plan-mode-security.test.ts` — the plan-mode command gate
   (`isSafeCommand`): read-only prefixes, constrained tool forms,
@@ -256,10 +269,17 @@ and tested without pulling in the pi runtime:
   (`isPlanContextMessage`)
 - `tests/sync-script.test.ts` — `scripts/sync.sh`: dry-run default,
   apply into a temp tree, refused targets and the missing-source abort
-
-Everything the tests import is pure; the TUI layer (editors, renderers,
-key input) stays untested and relies on the runtime plus a manual
-`/reload` check after every deploy.
+- `tests/vi-editor.test.ts` — the real `ViEditor` at the TUI layer:
+  the `> ` overlay's drawn cursor tracks the logical cursor (history
+  recall, normal-mode motions, wrapped first lines), `$` rests on the
+  last character, `x` works from the phantom end column and rests on
+  the last remaining char, insert typing keeps the end-cursor look and
+  the border keeps its mode label. Imports the installed pi packages
+  via `vitest.config.ts` aliases; set `PI_PACKAGE_ROOT` if the package
+  cannot be found
+- everything in `lib/` is pure; the remaining TUI layer (renderers,
+  key input of the other extensions) stays untested and relies on the
+  runtime plus a manual `/reload` check after every deploy
 
 ## Applying to a machine
 

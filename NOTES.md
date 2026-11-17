@@ -16,9 +16,14 @@
 - Testing (per AGENTS.md "add or update tests"): pure extension logic
   lives in `pi/extensions/lib/` (subdirectory without an index file,
   which pi's loader ignores) and is covered by vitest at the repo root
-  (`npm test`). Per AGENTS "update on every change", every future
-  change must add or update tests. The TUI layer stays untested; the
-  live check after each deploy is a manual `/reload`.
+  (`npm test`). The vi editor is additionally tested at the TUI layer:
+  `tests/vi-editor.test.ts` drives the real `ViEditor` (importing the
+  installed pi packages via the aliases in `vitest.config.ts`,
+  resolution: `PI_PACKAGE_ROOT`, then a local install, then the
+  executable's global lib tree). Per AGENTS "update on every change",
+  every future change must add or update tests; the rest of the TUI
+  layer stays untested, and the live check after each deploy remains a
+  manual `/reload`.
 - Done-sound extension (`pi/extensions/done-sound.ts`): plays a short
   sound on `agent_settled` (also after aborted runs — the prompt
   returning should be audible either way). Config via environment:
@@ -31,6 +36,15 @@
   freesound's public 128 kbps preview (the original WAV needs a
   freesound login; swap it in place for lossless if wanted):
   https://cdn.freesound.org/previews/878/878247_19512113-lq.mp3
+- 1.12.2 fixes the vi editor prompt overlay's cursor math (visible
+  when history is recalled and normal-mode motions/edits move the
+  cursor): `layoutText` added the styled prompt prefix's length AND
+  the two prompt columns to the cursor index, drawing every cursor 2
+  columns right of the real position. `$` now rests the cursor on the
+  last character (vim) instead of forwarding pi's ctrl+e phantom
+  column, and `x` treats a phantom end column as on the last char and
+  rests on the last remaining char after deleting (both consistent
+  with `runViDelete`'s existing phantom rule).
 
 ## Reverts
 
