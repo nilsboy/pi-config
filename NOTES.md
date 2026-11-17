@@ -53,6 +53,12 @@
   optional label callback (constructor + every render, surviving pi's
   runtime renderer replacement on tui-mode switches; the regular-mode
   screen has no such property and is untouched). PlanEditor inherits.
+- 1.14.0 bolds both editor prompts: `ViEditor.buildPromptPrefix()`
+  wraps the theme-colored prompt (`promptToken` over `promptText`) in
+  `fullTheme.bold` (present on `ctx.ui.theme`; pi composes
+  `bold(fg(...))` the same way), gated by the new `promptBold` flag;
+  PlanEditor's `plan> ` inherits it in the warning color. The cursor
+  offset math is unaffected (raw length of the composed prefix).
 
 ## Reverts
 

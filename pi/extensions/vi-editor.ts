@@ -22,8 +22,9 @@
  *     cursor on whitespace, the following word); never joins lines
  *   - e / E: end of the current / next word or WORD
  *   - o / O: open an empty line below / above and enter insert mode
- *   - the input line is prefixed with a red `> ` prompt (theme
- *     error color), the same overlay trick as plan-mode's
+ *   - the input line is prefixed with a bold red `> ` prompt (theme
+ *     error color wrapped in bold, via the same full-theme styling as
+ *     the plan> prompt), the same overlay trick as plan-mode's
  *     warning-colored `plan> ` prompt
  *   - dd / D / d$ / yy: delete the current line, delete to end of
  *     line (D is the d$ alias), yank (copy) the current line.
@@ -128,8 +129,12 @@ export class ViEditor extends CustomEditor {
 	protected promptText = PROMPT;
 	protected promptWidth = PROMPT_WIDTH;
 	protected promptToken = "error";
+	protected promptBold = true;
 	private promptPrefixStyle:
-		| { fg: (token: string, text: string) => string }
+		| {
+				fg: (token: string, text: string) => string;
+				bold?: (text: string) => string;
+		  }
 		| undefined;
 
 	constructor(
@@ -137,22 +142,26 @@ export class ViEditor extends CustomEditor {
 		theme: any,
 		keybindings: any,
 		options?: { embedWorkingStatus?: boolean },
-		fullTheme?: { fg: (token: string, text: string) => string },
+		fullTheme?: {
+			fg: (token: string, text: string) => string;
+			bold?: (text: string) => string;
+		},
 	) {
 		super(tui, theme, keybindings, options);
 		// Editor.layoutText is typed private in pi-tui's .d.ts, so the
 		// prompt overlay is installed as an instance override; runtime
-		// dispatch via `this` is unaffected. The prompt (default red `> `)
-		// renders in the theme's error color; the cursor position is a raw
-		// string index, so it advances by the styled prefix's raw length
-		// (which already contains the two visible prompt columns — adding
-		// the width again shifted every drawn cursor 2 columns right of
-		// the true cursor, breaking history recall + normal-mode editing).
-		// The full theme comes in separately because the editor factory
-		// only hands over the editor-theme subset (no fg), as learned from
-		// the plan> prompt. Subclasses may re-point the fields after
-		// super(); the closures read them dynamically, so a late change
-		// applies cleanly.
+		// dispatch via `this` is unaffected. The prompt (default bold red
+		// `> `) renders in the theme's error color, wrapped in bold
+		// (promptBold); the cursor position is a raw string index, so it
+		// advances by the styled prefix's raw length (which already
+		// contains the two visible prompt columns — adding the width again
+		// shifted every drawn cursor 2 columns right of the true cursor,
+		// breaking history recall + normal-mode editing). The full theme
+		// comes in separately because the editor factory only hands over
+		// the editor-theme subset (no fg, no bold), as learned from the
+		// plan> prompt. Subclasses may re-point the fields after super();
+		// the closures read them dynamically, so a late change applies
+		// cleanly.
 		if (typeof fullTheme?.fg === "function") {
 			this.promptPrefixStyle = fullTheme;
 		}
@@ -166,9 +175,7 @@ export class ViEditor extends CustomEditor {
 			if (contentWidth <= this.promptWidth + 1) {
 				return parent.layoutText.call(this, contentWidth);
 			}
-			const promptPrefix = this.promptPrefixStyle
-				? this.promptPrefixStyle.fg(this.promptToken, this.promptText)
-				: this.promptText;
+			const promptPrefix = this.buildPromptPrefix();
 			const promptPrefixLen = promptPrefix.length;
 			const lines = parent.layoutText
 				.call(this, contentWidth - this.promptWidth) as {
@@ -189,6 +196,23 @@ export class ViEditor extends CustomEditor {
 			}
 			return lines;
 		};
+	}
+
+	// Styled prompt prefix: theme color, wrapped in bold when the full
+	// theme provides bold (pi composes bold(fg(...)) the same way, e.g.
+	// the OAuth selector title) and promptBold is on.
+	private buildPromptPrefix(): string {
+		if (!this.promptPrefixStyle) {
+			return this.promptText;
+		}
+		const styled = this.promptPrefixStyle.fg(
+			this.promptToken,
+			this.promptText,
+		);
+		if (this.promptBold && typeof this.promptPrefixStyle.bold === "function") {
+			return this.promptPrefixStyle.bold(styled);
+		}
+		return styled;
 	}
 
 	// TuiAltScreen (fullscreen tui mode) composites a "↓ Jump to latest

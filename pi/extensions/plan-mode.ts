@@ -5,7 +5,7 @@
  *   - edit, write, powershell and codemode are disabled
  *   - bash is blocked unless every command segment passes the
  *     read-only allowlist below
- *   - the input line carries a `plan> ` prompt in front of the
+ *   - the input line carries a bold `plan> ` prompt in front of the
  *     cursor while plan mode is active, rendered in the theme's
  *     warning color (yellow, like pi's plan-mode warnings), with vi
  *     normal/insert editing (PlanEditor extends the shared
@@ -54,7 +54,8 @@ export class PlanEditor extends ViEditor {
 	) {
 		super(tui, theme, keybindings, { embedWorkingStatus: true }, fullTheme);
 		// Re-point the inherited prompt overlay at the `plan> ` prompt in
-		// the theme's warning color (yellow, like pi's plan-mode warnings).
+		// the theme's warning color (yellow, like pi's plan-mode warnings);
+		// bold comes from the inherited ViEditor promptBold.
 		// Layout, cursor math and mouse mapping live in ViEditor and read
 		// these fields dynamically.
 		this.promptText = PROMPT;

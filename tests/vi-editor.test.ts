@@ -10,12 +10,18 @@ function themeFg(token: string, text: string): string {
 	return `\x1b[${colors[token] ?? 90}m${text}\x1b[0m`;
 }
 
-const PROMPT_PREFIX = themeFg("error", "> ");
+function themeBold(text: string): string {
+	return `\x1b[1m${text}\x1b[0m`;
+}
+
+// the overlay's styled prefix: bold wrapped around the colored prompt
+const PROMPT_PREFIX = themeBold(themeFg("error", "> "));
 const PREFIX_LEN = PROMPT_PREFIX.length;
 
 const THEME = {
 	borderColor: (s: string) => s,
 	fg: themeFg,
+	bold: themeBold,
 };
 
 function makeEditor(rows = 40): ViEditor {
@@ -59,6 +65,13 @@ describe("vi editor prompt overlay cursor", () => {
 		expect(end).toBeGreaterThan(start);
 		return line.slice(start + FAKE_CURSOR_START.length, end);
 	}
+
+	it("wraps the prompt in bold inside the theme color", () => {
+		const editor = makeEditor();
+		editor.focused = true;
+		const line = editor.render(60)[1] ?? "";
+		expect(line.startsWith(PROMPT_PREFIX)).toBe(true);
+	});
 
 	it("draws the recall cursor 0 columns right of the logical cursor", () => {
 		const editor = makeEditor();

@@ -74,7 +74,7 @@ or **shift+tab**; `pi --plan` starts read-only:
   `docker ps/logs`, `sed -n`, plain GET `curl`)
 - command substitution (`$(...)`, backticks), redirects that write, package
   manager installs, git state changes etc. are blocked
-- a `plan> ` prompt is rendered in front of the input cursor via a custom
+- a bold `plan> ` prompt is rendered in front of the input cursor via a custom
   editor (in the theme's warning color — yellow, like pi's plan-mode
   warnings) and the terminal title flags the mode
   (`π - PLAN MODE (read-only)`); there are deliberately no status-line,
@@ -132,9 +132,10 @@ vi-style modal editing for the prompt, adapted from pi's bundled
   pi in both modes
 - a `NORMAL` / `INSERT` / `SCROLL` label is rendered on the editor's bottom
   border
-- **red `> ` prompt**: the editor prefixes the input with a red `> `
-  (theme error token), the same overlay trick as plan-mode's
-  warning-colored `plan> ` prompt; wrapping, cursor math and first-line
+- **bold red `> ` prompt**: the editor prefixes the input with a red `> `
+  (theme error token, wrapped in the theme's bold), the same overlay
+  trick as plan-mode's bold warning-colored `plan> ` prompt; wrapping,
+  cursor math and first-line
   mouse clicks account for the two prompt columns. The drawn cursor is
   offset by the styled prefix's raw string length only — 1.12.1 and
   earlier added the two prompt columns again, which shifted every drawn
