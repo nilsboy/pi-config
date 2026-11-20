@@ -111,7 +111,9 @@
   lands between frames, where VT terminals execute control codes
   without disturbing sequences). Plain SSH and tmux both forward
   bells to the attached terminal, which rings on the machine the
-  user sits at. `PI_DONE_BELL=""` opts out of the bell;
+  user sits at (tmux requires `bell-action` other than `none` —
+  the VM's `~/.tmux.conf` was changed to `current`; it used to be
+  `none`, which swallowed the pane BEL entirely). `PI_DONE_BELL=""` opts out of the bell;
   `PI_DONE_SOUND=""` keeps opting out of the whole feature. The
   decision (resolveBellFlag) is pure in lib and unit-tested. The
   host-side alternative that would make the pw-play path audible
@@ -136,3 +138,10 @@
 - `sync.sh` defaults to a dry run; actual copying needs an explicit
   `--apply` because a pi config dir is live state.
 - The script refuses an empty target, `/`, and `$HOME` as target directory.
+- 1.17.1 documents (docs-only, no code change): inside tmux the pane
+  BEL is forwarded only when `bell-action` allows it; the VM's
+  `~/.tmux.conf` (outside this repo) was changed from `bell-action
+  none` to `bell-action current` with the pre-change copy in
+  `tmp/tmux.conf.pre-bellfix` (gitignored). If the user ever wants
+  `none` back, the bell needs tmux `allow-passthrough on` plus a
+  wrapped-BEL extension instead.

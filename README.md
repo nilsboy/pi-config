@@ -205,7 +205,10 @@ comes back:
   inside tmux the bell is forwarded to the terminal on the machine
   you sit at, so the settle sound is audible without the VM's
   graphical console open (the VM's own pipe wire audio only reaches
-  the host while a spice client is attached). The bell byte lands
+  the host while a spice client is attached). Inside tmux the pane
+  bell only reaches the client when `bell-action` allows it (default
+  `any`; `none` swallows every BEL) — `current` keeps pi's bell
+  audible while other windows stay silent. The bell byte lands
   between TUI frames, where every terminal processes it without
   effect on the layout; `PI_DONE_BELL=""` opts out of the bell
 - the resolver and bell decision are pure
