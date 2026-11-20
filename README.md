@@ -189,8 +189,7 @@ Both extensions replace the editor component, so they coordinate:
 
 ### Extension: done sound — extensions/done-sound.ts
 
-Plays a short sound and rings the terminal bell when the prompt
-comes back:
+Plays a short sound when the prompt comes back:
 
 - hooked on `agent_settled` (notification-only: no retries or queued
   messages will follow), and it also plays after aborted runs
@@ -198,30 +197,9 @@ comes back:
   `extensions/sounds/ui-hover-glass-ping.mp3` ("UI Hover Glass Ping"
   by Qvantor, CC0, 0.4 s), resolved next to the extension file and
   falling back to the freedesktop `complete.oga` if import.meta.url is
-  unavailable; `PI_DONE_PLAYER` / `PI_DONE_SOUND` override, and
-  `PI_DONE_SOUND=""` opts out
-- additionally rings the terminal bell (one BEL byte on pi's stdout)
-  whenever the sound is due and stdout is a TTY: over plain SSH or
-  inside tmux the bell is forwarded to the terminal on the machine
-  you sit at, so the settle sound is audible without the VM's
-  graphical console open (the VM's own pipe wire audio only reaches
-  the host while a spice client is attached). Inside tmux the pane
-  bell only reaches the client when `bell-action` allows it (default
-  `any`; `none` swallows every BEL) — `current` keeps pi's bell
-  audible while other windows stay silent. The bell byte lands
-  between TUI frames, where every terminal processes it without
-  effect on the layout; `PI_DONE_BELL=""` opts out of the bell
-- bell noise is tamed at the sources instead of muting the bell:
-  the VM's readline already runs `set bell-style none`
-  (`~/.bashrc`), tmux forwards only the watched window
-  (`bell-action current`), leaving pi's settle bell as the audible
-  bell — and the terminal's bell sound can be pointed at the
-  bundled ping itself (kitty's `bell_path` wants a WAV: copy
-  `extensions/sounds/ui-hover-glass-ping.mp3` to the client and
-  convert)
-- the resolver and bell decision are pure
-  (`extensions/lib/done-sound.ts`, unit-tested); a missing player,
-  sound file or TTY stays silent
+  unavailable; `PI_DONE_PLAYER` / `PI_DONE_SOUND` override, `PI_DONE_SOUND=""` opts out
+- the resolver is pure (`extensions/lib/done-sound.ts`, unit-tested);
+  a missing player or sound file stays silent
 
 ### Misc
 

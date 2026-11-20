@@ -99,39 +99,6 @@
   at the real dist/index.js (root export surface — CustomEditor +
   copyToClipboard — exactly what pi's own jiti alias resolves), and
   test hooks install clipboard fakes at file scope.
-- 1.17.0 adds the terminal bell to the done sound: the VM runs its
-  pipe wire backend on spice audio, so the guest's sound only
-  reaches the host while the graphical console (a spice client) is
-  attached — over plain SSH the pw-play chain works inside the
-  guest (verified by recording the sink monitor: fresh pi 1.6.0
-  fires agent_settled, pw-play runs, the ping waveform reaches the
-  ALSA sink) but nobody hears it. On every settle the extension now
-  also writes one BEL byte to pi's stdout, gated on stdout being a
-  TTY (print/RPC protocol streams stay clean; in the TUI the byte
-  lands between frames, where VT terminals execute control codes
-  without disturbing sequences). Plain SSH and tmux both forward
-  bells to the attached terminal, which rings on the machine the
-  user sits at (tmux requires `bell-action` other than `none` —
-  the VM's `~/.tmux.conf` was changed to `current`; it used to be
-  `none`, which swallowed the pane BEL entirely). `PI_DONE_BELL=""` opts out of the bell;
-  `PI_DONE_SOUND=""` keeps opting out of the whole feature. The
-  decision (resolveBellFlag) is pure in lib and unit-tested. The
-  host-side alternative that would make the pw-play path audible
-  without any terminal is outside the guest's reach: switch the
-  libvirt domain's audio backend (`virsh edit`: `<audio
-  type='pulseaudio'/>` plus `<sound model='...'><audio/></sound>`),
-  or keep a spice console attached (current behavior).
-
-- 1.17.2 documents how the settle bell coexists with bell-hater
-  habits: the disliked tab-no-match beep is readline's bell and is
-  already muted on the VM (~/.bashrc: `bind 'set bell-style none'`
-  + `show-all-if-ambiguous on`), tmux forwards only the watched
-  window (bell-action current), so a terminal bell enabled on the
-  client makes the pi settle audible without reintroducing tab
-  noise; optionally point the client terminal's bell sound at the
-  bundled ping itself (kitty `bell_path` requires WAV — scp the
-  mirrored mp3 to the client and convert it). Docs-only, no code
-  change; the VM-side tab config predates this session.
 
 ## Reverts
 
@@ -140,6 +107,21 @@
   no further detail). Mechanism had relied on focus suppression plus
   an above-editor marker widget; reverted cleanly, live copies of the
   two files removed manually because sync.sh only adds, never deletes.
+- 1.17.3 reverted the 2026-11-20 bell additions (commits 53dfc4e,
+  421c271, 125c715 — versions 1.17.0, 1.17.1, 1.17.2): after the
+  user's sound stopped being audible over SSH (spice-audio backend
+  without an attached console), the added terminal-bell variants
+  (plain BEL, tmux passthrough plan, source-taming docs) were all
+  rejected: "i dont like any of that. revert everything related to
+  sound from today." The revert restores done-sound, its lib, the
+  resolver tests and the docs to the 1.16.0 state; the pw-play settle
+  sound itself stays as originally shipped. Kept from the sessions:
+  the .gitignore tmux-*.log entry (housekeeping) and the diagnosis in
+  the execution log (pi 1.6.0 fires agent_settled, guest audio chain
+  verified healthy; root cause is QEMU's spice-audio backend on the
+  host, outside this repo). The out-of-repo ~/.tmux.conf
+  bell-action edit was undone in the same pass (back to `none`,
+  pre-change copy in tmp/tmux.conf.pre-bellfix).
 
 ## Decisions
 
@@ -149,10 +131,3 @@
 - `sync.sh` defaults to a dry run; actual copying needs an explicit
   `--apply` because a pi config dir is live state.
 - The script refuses an empty target, `/`, and `$HOME` as target directory.
-- 1.17.1 documents (docs-only, no code change): inside tmux the pane
-  BEL is forwarded only when `bell-action` allows it; the VM's
-  `~/.tmux.conf` (outside this repo) was changed from `bell-action
-  none` to `bell-action current` with the pre-change copy in
-  `tmp/tmux.conf.pre-bellfix` (gitignored). If the user ever wants
-  `none` back, the bell needs tmux `allow-passthrough on` plus a
-  wrapped-BEL extension instead.
