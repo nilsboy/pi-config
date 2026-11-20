@@ -122,6 +122,17 @@
   type='pulseaudio'/>` plus `<sound model='...'><audio/></sound>`),
   or keep a spice console attached (current behavior).
 
+- 1.17.2 documents how the settle bell coexists with bell-hater
+  habits: the disliked tab-no-match beep is readline's bell and is
+  already muted on the VM (~/.bashrc: `bind 'set bell-style none'`
+  + `show-all-if-ambiguous on`), tmux forwards only the watched
+  window (bell-action current), so a terminal bell enabled on the
+  client makes the pi settle audible without reintroducing tab
+  noise; optionally point the client terminal's bell sound at the
+  bundled ping itself (kitty `bell_path` requires WAV — scp the
+  mirrored mp3 to the client and convert it). Docs-only, no code
+  change; the VM-side tab config predates this session.
+
 ## Reverts
 
 - 1.12.1 reverted 1.12.0 (scroll-cursor parking, commit 0955b64):

@@ -211,6 +211,14 @@ comes back:
   audible while other windows stay silent. The bell byte lands
   between TUI frames, where every terminal processes it without
   effect on the layout; `PI_DONE_BELL=""` opts out of the bell
+- bell noise is tamed at the sources instead of muting the bell:
+  the VM's readline already runs `set bell-style none`
+  (`~/.bashrc`), tmux forwards only the watched window
+  (`bell-action current`), leaving pi's settle bell as the audible
+  bell — and the terminal's bell sound can be pointed at the
+  bundled ping itself (kitty's `bell_path` wants a WAV: copy
+  `extensions/sounds/ui-hover-glass-ping.mp3` to the client and
+  convert)
 - the resolver and bell decision are pure
   (`extensions/lib/done-sound.ts`, unit-tested); a missing player,
   sound file or TTY stays silent
