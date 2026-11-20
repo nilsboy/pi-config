@@ -99,6 +99,26 @@
   at the real dist/index.js (root export surface — CustomEditor +
   copyToClipboard — exactly what pi's own jiti alias resolves), and
   test hooks install clipboard fakes at file scope.
+- 1.17.0 adds the terminal bell to the done sound: the VM runs its
+  pipe wire backend on spice audio, so the guest's sound only
+  reaches the host while the graphical console (a spice client) is
+  attached — over plain SSH the pw-play chain works inside the
+  guest (verified by recording the sink monitor: fresh pi 1.6.0
+  fires agent_settled, pw-play runs, the ping waveform reaches the
+  ALSA sink) but nobody hears it. On every settle the extension now
+  also writes one BEL byte to pi's stdout, gated on stdout being a
+  TTY (print/RPC protocol streams stay clean; in the TUI the byte
+  lands between frames, where VT terminals execute control codes
+  without disturbing sequences). Plain SSH and tmux both forward
+  bells to the attached terminal, which rings on the machine the
+  user sits at. `PI_DONE_BELL=""` opts out of the bell;
+  `PI_DONE_SOUND=""` keeps opting out of the whole feature. The
+  decision (resolveBellFlag) is pure in lib and unit-tested. The
+  host-side alternative that would make the pw-play path audible
+  without any terminal is outside the guest's reach: switch the
+  libvirt domain's audio backend (`virsh edit`: `<audio
+  type='pulseaudio'/>` plus `<sound model='...'><audio/></sound>`),
+  or keep a spice console attached (current behavior).
 
 ## Reverts
 
