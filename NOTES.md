@@ -100,6 +100,16 @@
   copyToClipboard — exactly what pi's own jiti alias resolves), and
   test hooks install clipboard fakes at file scope.
 
+- 1.18.0 makes `i` in scroll mode exit the pager and drop straight into
+  the prompt's insert mode (user request): scroll mode ends, the mode is
+  set to insert directly (not restored from `modeBeforeScroll`, so it
+  also applies when the pager was entered from normal mode) and the
+  viewport re-follows the live end like an Escape exit. `PlanEditor`
+  inherits the key via the shared `ViEditor`. Tested in
+  `tests/vi-editor.test.ts` (label flip, text lands in the prompt and
+  the `i` itself is not typed, scrollToBottom on exit, normal-mode
+  entry path).
+
 ## Reverts
 
 - 1.12.1 reverted 1.12.0 (scroll-cursor parking, commit 0955b64):

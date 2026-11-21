@@ -49,14 +49,16 @@
  *
  * Transcript scroll mode: ctrl+b or ctrl+f enters a pager-style scroll
  * mode instead of paging once through pi's alt-screen bindings; it
- * stays active until Escape, which also re-follows the transcript end
- * and hands focus back to the prompt editor.
+ * stays active until Escape (mode restored) or i (straight into
+ * insert mode); either re-follows the transcript end and hands focus
+ * back to the prompt editor.
  *
  *   - j / k or arrows: one line down / up
  *   - d / u or ctrl+d / ctrl+u: half a page down / up
  *   - ctrl+f / space / pageDown: page down; ctrl+b / pageUp: page up
  *   - g / G: top / bottom
- *   - Escape or ctrl+c: exit (back to the prompt); while a run is
+ *   - Escape or ctrl+c: exit (back to the prompt, mode restored);
+ *     i: exit straight into the prompt's insert mode; while a run is
  *     active, ctrl+c also interrupts it — when idle it stays out of
  *     pi's ctrl+c-exit flow
  *
@@ -682,6 +684,14 @@ export class ViEditor extends CustomEditor {
 			if (agentRunning) {
 				super.handleInput(data); // interrupt the run
 			}
+			return;
+		}
+		// vi: i leaves the pager straight into the prompt's insert mode,
+		// re-following the live end like Escape does
+		if (data === "i") {
+			this.scrollMode = false;
+			this.mode = "insert";
+			tui.scrollToBottom();
 			return;
 		}
 		if (data === "j" || matchesKey(data, "down")) {

@@ -161,10 +161,11 @@ vi-style modal editing for the prompt, adapted from pi's bundled
   `plan>` editor). While in scroll mode: `j`/`k` or arrows scroll one line,
   `d`/`u` (`ctrl+d`/`ctrl+u`) half a page, `ctrl+f`/`space` page down,
   `ctrl+b` page up, `g`/`G` top/bottom. `Escape` exits: focus returns to the
-  prompt and the viewport re-follows the live end. `ctrl+c` also exits —
-  and additionally interrupts the agent while one is running; when idle it
-  stays out of pi's ctrl+c-exit flow (no "press ctrl+c again" trap). This
-  required freeing `ctrl+b`/`ctrl+f` from the alt-screen keybindings
+  prompt and the viewport re-follows the live end. `i` exits straight into
+  the prompt's insert mode (same re-follow of the live end). `ctrl+c` also
+  exits — and additionally interrupts the agent while one is running; when
+  idle it stays out of pi's ctrl+c-exit flow (no "press ctrl+c again" trap).
+  This required freeing `ctrl+b`/`ctrl+f` from the alt-screen keybindings
   (see above)
 - **no "↓ Jump to latest message" badge**: the fullscreen renderer composites
   that hint over the viewport while the scroll view is away from the live

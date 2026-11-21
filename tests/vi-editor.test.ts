@@ -229,6 +229,46 @@ describe("vi editor prompt overlay cursor", () => {
 	});
 });
 
+describe("vi editor scroll mode", () => {
+	it("i exits straight into insert mode and types into the prompt", () => {
+		const editor = makeEditor();
+		editor.focused = true;
+		editor.handleInput("\x02"); // ctrl+b: scroll mode
+		let lines = editor.render(60);
+		expect(lines[lines.length - 1].endsWith(" SCROLL ")).toBe(true);
+		editor.handleInput("i");
+		lines = editor.render(60);
+		expect(lines[lines.length - 1].endsWith(" INSERT ")).toBe(true);
+		typeText(editor, "hey");
+		// the i keypress itself must not have landed in the buffer
+		expect(editor.getText()).toBe("hey");
+	});
+
+	it("i re-follows the live transcript end like Escape", () => {
+		const editor = makeEditor() as unknown as {
+			tui: { scrollToBottom: () => void };
+		};
+		editor.focused = true;
+		let bottoms = 0;
+		editor.tui.scrollToBottom = () => bottoms++;
+		editor.handleInput("\x02"); // scroll mode
+		editor.handleInput("i");
+		expect(bottoms).toBe(1);
+	});
+
+	it("i from a normal-mode scroll session still enters insert", () => {
+		const editor = makeEditor();
+		editor.focused = true;
+		editor.handleInput("\x1b"); // normal mode
+		editor.handleInput("\x02"); // scroll mode
+		editor.handleInput("i");
+		const lines = editor.render(60);
+		expect(lines[lines.length - 1].endsWith(" INSERT ")).toBe(true);
+		typeText(editor, "x");
+		expect(editor.getText()).toBe("x");
+	});
+});
+
 describe("vi editor p: puts the system clipboard", () => {
 	it("puts a yanked line below the cursor (shadow fallback)", async () => {
 		const editor = makeEditor();
