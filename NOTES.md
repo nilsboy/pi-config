@@ -110,6 +110,21 @@
   the `i` itself is not typed, scrollToBottom on exit, normal-mode
   entry path).
 
+- 1.19.0 adds the leader-keys extension (user request: a vim-style
+  `<space>` leader mapping `<space>at` to a thinking toggle): while
+  the editor is empty, a lone space starts a sequence that must
+  complete a mapping in `extensions/lib/leader-keys.ts` within
+  `PI_LEADER_TIMEOUT_MS` (default 300 ms); mismatches replay the
+  held keys in order, control/escape discards them vim-style, a
+  timeout pastes them into the editor, fire consumes the matched
+  keys and hands leftovers back through the raw-input pipeline.
+  Mappings: `at` toggle off/previous, `ao/an/al/am/ah/ax/aM` set a
+  level. Registered on `ctx.ui.onTerminalInput` during
+  `session_start` (tui mode, guarded); `pi.setThinkingLevel()`/
+  `getThinkingLevel()` drive the toggle with a remembered non-off
+  level. Pure logic unit-tested in `tests/leader-keys.test.ts`;
+  deployed via sync.sh (new TRACKED_FILES entries).
+
 ## Reverts
 
 - 1.12.1 reverted 1.12.0 (scroll-cursor parking, commit 0955b64):

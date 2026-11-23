@@ -13,6 +13,8 @@ TRACKED_FILES=(
   extensions/quiet-tools.ts
   extensions/vi-editor.ts
   extensions/done-sound.ts
+  extensions/leader-keys.ts
+  extensions/lib/leader-keys.ts
   extensions/lib/plan-mode-security.ts
   extensions/lib/plan-mode-context.ts
   extensions/lib/done-sound.ts

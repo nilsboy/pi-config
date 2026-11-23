@@ -202,6 +202,26 @@ Plays a short sound when the prompt comes back:
 - the resolver is pure (`extensions/lib/done-sound.ts`, unit-tested);
   a missing player or sound file stays silent
 
+### Extension: leader keys — `extensions/leader-keys.ts`
+
+Vim-style `<space>` leader sequences while the prompt editor is
+empty; type the sequence, pi runs it:
+
+- `<space>at` toggles thinking between `off` and the previous
+  (non-off) level, `<space>ao/al/am/ah/ax/aM` set a level directly,
+  `<space>an` is `minimal`
+- sequences must complete within `PI_LEADER_TIMEOUT_MS` (default
+  300, clamped 50-2000) or vim-style, the held keys are pasted into
+  the editor in order
+- keys that break a sequence replay it into the input before the
+  mismatching key; control/escape input discards the held keys and
+  flows through unchanged (vim timeoutlen semantics)
+- only engages on an empty editor buffer, so ordinary typing and the
+  vi editor modes pass through untouched
+- raw input hook runs before pi's key dispatch, so it never eats
+  shortcuts; sequence table and state machine live in the pure,
+  unit-tested `extensions/lib/leader-keys.ts`
+
 ### Misc
 
 - `bin/fd` — static `fd` binary shipped with the config so the `find` tool
@@ -229,9 +249,11 @@ markdown docs stay at the root:
 │   │   ├── plan-mode.ts
 │   │   ├── vi-editor.ts
 │   │   ├── done-sound.ts
+│   │   ├── leader-keys.ts
 │   │   ├── lib/
 │   │   │   ├── plan-mode-security.ts
 │   │   │   ├── plan-mode-context.ts
+│   │   │   ├── leader-keys.ts
 │   │   │   └── done-sound.ts
 │   │   └── sounds/
 │   │       └── ui-hover-glass-ping.mp3
@@ -289,6 +311,10 @@ pulling in the pi runtime:
   pipeline checks
 - `tests/plan-mode-context.test.ts` — the plan-mode context strip
   (`isPlanContextMessage`)
+- `tests/leader-keys.test.ts` — the `<space>` leader state machine
+  (`resolveLeaderChunk`): holds, longest-sequence precedence, fires
+  with leftover rest bytes, ordered replay on plain mismatch,
+  discard on control/escape, case-sensitive table, timeout clamping
 - `tests/sync-script.test.ts` — `scripts/sync.sh`: dry-run default,
   apply into a temp tree, refused targets and the missing-source abort
 - `tests/vi-editor.test.ts` — the real `ViEditor` at the TUI layer:
