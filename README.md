@@ -64,8 +64,9 @@ Quiet extends beyond tool rows:
 
 ### Extension: plan mode — `extensions/plan-mode.ts`
 
-Read-only exploration mode, toggled with `/plan` (also `/plan on|off|status`)
-or **shift+tab**; `pi --plan` starts read-only:
+Read-only exploration mode, toggled with `/plan` (also `/plan on|off|status`),
+**shift+tab**, or **`<space>ap`** (leader key, via the
+`plan-mode:toggle-request` bus event); `pi --plan` starts read-only:
 
 - `edit`, `write`, `powershell` and `codemode` are disabled
 - bash is gated by a read-only allowlist: every pipeline/`&&`/`;` segment
@@ -209,7 +210,8 @@ empty; type the sequence, pi runs it:
 
 - `<space>at` toggles thinking between `off` and the previous
   (non-off) level, `<space>ao/al/am/ah/ax/aM` set a level directly,
-  `<space>an` is `minimal`
+  `<space>an` is `minimal`; `<space>ap` toggles plan mode through
+  the plan-mode extension's `plan-mode:toggle-request` bus event
 - sequences must complete within `PI_LEADER_TIMEOUT_MS` (default
   300, clamped 50-2000) or vim-style, the held keys are pasted into
   the editor in order

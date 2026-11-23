@@ -1,7 +1,8 @@
 /**
  * Plan mode: read-only exploration.
  *
- * `/plan` or shift+tab toggles. While active:
+ * `/plan`, shift+tab, or the plan-mode:toggle-request bus event
+ * toggles. While active:
  *   - edit, write, powershell and codemode are disabled
  *   - bash is blocked unless every command segment passes the
  *     read-only allowlist below
@@ -36,6 +37,11 @@ const STATE_TYPE = "plan-mode-state";
 const CONTEXT_TYPE = "plan-mode-context";
 const PROMPT = "plan> ";
 const PROMPT_WIDTH = 6;
+
+// Inter-extension toggle request channel: any extension can emit
+// { } to run the same toggle as /plan or shift+tab. plan-mode.ts
+// binds the ExtensionContext at session_start to act on it.
+export const PLAN_MODE_TOGGLE_EVENT = "plan-mode:toggle-request";
 
 // The plan-mode editor: a `plan> ` prompt in front of the cursor
 // inside the input. Extends ViEditor so plan prompts keep vi normal/
@@ -211,6 +217,18 @@ export default function planModeExtension(pi: ExtensionAPI): void {
 		description: "Start in plan mode (read-only exploration)",
 		type: "boolean",
 		default: false,
+	});
+
+	// Leader keys (and other extensions) toggle plan mode through the
+	// event bus; the context is captured here once and reused, mirroring
+	// the vi editor's boundCtx so the toggle works outside key handlers.
+	let boundContext: ExtensionContext | undefined;
+	pi.on("session_start", async (_event, ctx) => {
+		if (boundContext) return;
+		boundContext = ctx;
+	});
+	pi.events.on(PLAN_MODE_TOGGLE_EVENT, () => {
+		if (boundContext) togglePlanMode(boundContext);
 	});
 
 	pi.on("tool_call", async (event) => {

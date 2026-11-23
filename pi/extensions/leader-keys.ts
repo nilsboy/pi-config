@@ -8,6 +8,7 @@
 //   <space>ao  off          <space>an  minimal     <space>al  low
 //   <space>am  medium       <space>ah  high       <space>ax  xhigh
 //   <space>aM  max
+//   <space>ap  toggle plan mode (via the plan-mode extension)
 //
 // vim timeoutlen-style behavior for the editor-free window: keys that
 // break a sequence before it fires are replayed into the input in
@@ -32,6 +33,7 @@ import {
 	resolveLeaderTimeout,
 	type LeaderAction,
 } from "./lib/leader-keys.ts";
+import { PLAN_MODE_TOGGLE_EVENT } from "./plan-mode.ts";
 
 interface PendingLeader {
 	buffer: string;
@@ -62,6 +64,10 @@ function applyAction(
 	ctx: ExtensionContext,
 	action: LeaderAction,
 ): void {
+	if (action === "plan") {
+		pi.events.emit(PLAN_MODE_TOGGLE_EVENT);
+		return;
+	}
 	if (action === "toggle") {
 		const current = pi.getThinkingLevel();
 		if (current === "off") {
@@ -74,7 +80,7 @@ function applyAction(
 		pi.setThinkingLevel(action);
 		lastNonOffLevel = action;
 	}
-	if (ctx.hasUI) {
+	if (action !== "plan" && ctx.hasUI) {
 		ctx.ui.notify(`thinking: ${pi.getThinkingLevel()}`);
 	}
 }

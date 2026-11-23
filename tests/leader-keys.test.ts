@@ -132,6 +132,15 @@ describe("resolveLeaderChunk", () => {
 		});
 	});
 
+	it("fires the plan-mode sequence without trailing rest", () => {
+		expect(resolveLeaderChunk(" a", "p", { ...ALL, ap: "plan" })).toEqual({
+			kind: "fire",
+			sequence: "ap",
+			action: "plan",
+			rest: "",
+		});
+	});
+
 	it("treats the leader space as literal in typed sequences", () => {
 		expect(resolveLeaderChunk(" a", " ")).toEqual({
 			kind: "replay",

@@ -11,7 +11,8 @@ export type LeaderAction =
 	| "medium"
 	| "high"
 	| "xhigh"
-	| "max";
+	| "max"
+	| "plan";
 
 export const LEADER = " ";
 
@@ -35,6 +36,7 @@ export const LEADER_SEQUENCES: Record<string, LeaderAction> = {
 	ah: "high",
 	ax: "xhigh",
 	aM: "max",
+	ap: "plan",
 };
 
 export type LeaderStep =

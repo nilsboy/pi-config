@@ -125,6 +125,15 @@
   level. Pure logic unit-tested in `tests/leader-keys.test.ts`;
   deployed via sync.sh (new TRACKED_FILES entries).
 
+- 1.20.0 adds `<space>ap` to the leader-keys table for plan mode:
+  plan-mode.ts now exports `PLAN_MODE_TOGGLE_EVENT`
+  ("plan-mode:toggle-request"), binds a `boundContext` at
+  `session_start` (vi editor pattern) and toggles through
+  `togglePlanMode(boundContext)` when any extension emits the
+  event; leader-keys maps `ap` and emits instead of setting a
+  thinking level, skipping the thinking notification. Lib test
+  extended; README plan-mode and leader-keys sections updated.
+
 ## Reverts
 
 - 1.12.1 reverted 1.12.0 (scroll-cursor parking, commit 0955b64):
