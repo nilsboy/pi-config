@@ -317,6 +317,9 @@ pulling in the pi runtime:
   (`resolveLeaderChunk`): holds, longest-sequence precedence, fires
   with leftover rest bytes, ordered replay on plain mismatch,
   discard on control/escape, case-sensitive table, timeout clamping
+- `tests/leader-module.test.ts` — module smoke test: both extension
+  root files (`leader-keys.ts`, `plan-mode.ts`) evaluate through the
+  vitest resolution and keep the `plan-mode:toggle-request` surface
 - `tests/sync-script.test.ts` — `scripts/sync.sh`: dry-run default,
   apply into a temp tree, refused targets and the missing-source abort
 - `tests/vi-editor.test.ts` — the real `ViEditor` at the TUI layer:
