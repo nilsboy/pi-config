@@ -134,6 +134,21 @@
   thinking level, skipping the thinking notification. Lib test
   extended; README plan-mode and leader-keys sections updated.
 
+- 1.21.0 restricts the leader to vi normal mode (user request): the
+  vi editor takes an optional `onModeChange` callback and emits
+  `vi-mode:changed` { mode: "insert" | "normal" | "scroll" } —
+  including on construction, so a swapped-in editor (plan toggle,
+  reinstall) announces its initial insert mode and stale tracked
+  state cannot survive an editor swap. The vi and plan-mode
+  factories forward an emitter onto the event bus;
+  leader-keys subscribes and engages only when the tracked mode is
+  "normal" (insert/scroll space passes through unheld, removing the
+  former empty-buffer rule and its literal-text edge case).
+  `PlanEditor` forwards its own `onModeChange`. vi-editor.test.ts
+  grew a mode-events describe (initial emission, escape/i/a/A/o,
+  scroll entry/exit/restore) plus a PlanEditor construction test;
+  README/NOTES updated.
+
 ## Reverts
 
 - 1.12.1 reverted 1.12.0 (scroll-cursor parking, commit 0955b64):

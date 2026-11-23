@@ -172,8 +172,11 @@ vi-style modal editing for the prompt, adapted from pi's bundled
   that hint over the viewport while the scroll view is away from the live
   end; the editor blanks it (constructor and every render, so a runtime
   tui-mode switch stays covered; the regular-mode screen has no badge)
-- exports the shared `ViEditor` class and the `PLAN_MODE_EVENT`
-  (`"plan-mode:changed"`) constant, which plan-mode.ts reuses
+- exports the shared `ViEditor` class, the `PLAN_MODE_EVENT`
+  (`"plan-mode:changed"`) constant, which plan-mode.ts reuses, and
+  the `VI_MODE_EVENT` (`"vi-mode:changed"`) constant: every mode
+  change plus editor construction emits `{ mode }` (insert, normal,
+  scroll) — leader-keys.ts uses it to engage only in normal mode
 - installs the editor on every session start unless plan mode is active
   (reads plan-mode's persisted `plan-mode-state` session entries), and
   re-installs itself via `plan-mode:changed` when plan mode turns off
@@ -215,11 +218,14 @@ empty; type the sequence, pi runs it:
 - sequences must complete within `PI_LEADER_TIMEOUT_MS` (default
   300, clamped 50-2000) or vim-style, the held keys are pasted into
   the editor in order
-- keys that break a sequence replay it into the input before the
+- vim timeoutlen-style behavior in normal mode: keys that break a
+  sequence before it fires are replayed into the input before the
   mismatching key; control/escape input discards the held keys and
   flows through unchanged (vim timeoutlen semantics)
-- only engages on an empty editor buffer, so ordinary typing and the
-  vi editor modes pass through untouched
+- engages only in vi normal mode: the vi editor (and the plan-mode
+  editor) emit `vi-mode:changed` { mode } on every mode change and
+  editor construction; in insert and scroll mode space is an
+  ordinary key and is never held or delayed
 - raw input hook runs before pi's key dispatch, so it never eats
   shortcuts; sequence table and state machine live in the pure,
   unit-tested `extensions/lib/leader-keys.ts`

@@ -103,6 +103,14 @@ interface ScrollableTui {
 /** Emitted by plan-mode.ts as { enabled: boolean } when plan mode toggles. */
 export const PLAN_MODE_EVENT = "plan-mode:changed";
 
+/**
+ * Emitted as { mode } on vi editor mode changes (editor construction
+ * included, so a swapped-in editor announces its initial insert mode).
+ * Consumers: leader-keys.ts engages only in normal mode.
+ */
+export const VI_MODE_EVENT = "vi-mode:changed";
+export type ViEditorMode = "insert" | "normal" | "scroll";
+
 /** Tracks whether an agent run is active, for scroll-mode ctrl+c behavior. */
 let agentRunning = false;
 
@@ -204,6 +212,8 @@ export class ViEditor extends CustomEditor {
 		  }
 		| undefined;
 
+	private readonly onModeChange?: (mode: ViEditorMode) => void;
+
 	constructor(
 		tui: any,
 		theme: any,
@@ -213,6 +223,7 @@ export class ViEditor extends CustomEditor {
 			fg: (token: string, text: string) => string;
 			bold?: (text: string) => string;
 		},
+		onModeChange?: (mode: ViEditorMode) => void,
 	) {
 		super(tui, theme, keybindings, options);
 		// Editor.layoutText is typed private in pi-tui's .d.ts, so the
@@ -232,8 +243,10 @@ export class ViEditor extends CustomEditor {
 		if (typeof fullTheme?.fg === "function") {
 			this.promptPrefixStyle = fullTheme;
 		}
+		this.onModeChange = onModeChange;
 		this.suppressScrollToEndHint();
 		this.installClipboardCutWatcher();
+		this.emitMode();
 		(this as unknown as {
 			layoutText: (contentWidth: number) => unknown[];
 		}).layoutText = (contentWidth: number): unknown[] => {
@@ -473,6 +486,11 @@ export class ViEditor extends CustomEditor {
 	private enterScrollMode(): void {
 		this.modeBeforeScroll = this.mode;
 		this.scrollMode = true;
+		this.emitMode();
+	}
+
+	private emitMode(): void {
+		this.onModeChange?.(this.scrollMode ? "scroll" : this.mode);
 	}
 
 	handleInput(data: string): void {
@@ -500,6 +518,7 @@ export class ViEditor extends CustomEditor {
 				if (line.length > 0 && internals.state.cursorCol >= line.length) {
 					internals.setCursorCol(line.length - 1);
 				}
+				this.emitMode();
 				return;
 			}
 			super.handleInput(data); // abort agent, etc.
@@ -621,6 +640,7 @@ export class ViEditor extends CustomEditor {
 			const line = internals.state.lines[internals.state.cursorLine] ?? "";
 			internals.setCursorCol(line.length);
 			this.mode = "insert";
+			this.emitMode();
 			return;
 		}
 
@@ -641,6 +661,7 @@ export class ViEditor extends CustomEditor {
 		if (data in NORMAL_KEYS) {
 			if (data === "i" || data === "a") {
 				this.mode = "insert";
+				this.emitMode();
 				if (data === "a") {
 					super.handleInput("\x1b[C"); // move right first
 				}
@@ -662,6 +683,7 @@ export class ViEditor extends CustomEditor {
 		const tui = this.scrollTui();
 		if (!tui) {
 			this.scrollMode = false;
+			this.emitMode();
 			return;
 		}
 		const rows = Math.max(3, tui.terminal.rows);
@@ -674,12 +696,14 @@ export class ViEditor extends CustomEditor {
 		if (matchesKey(data, "escape")) {
 			this.scrollMode = false;
 			this.mode = this.modeBeforeScroll;
+			this.emitMode();
 			tui.scrollToBottom();
 			return;
 		}
 		if (matchesKey(data, "ctrl+c")) {
 			this.scrollMode = false;
 			this.mode = this.modeBeforeScroll;
+			this.emitMode();
 			tui.scrollToBottom();
 			if (agentRunning) {
 				super.handleInput(data); // interrupt the run
@@ -691,6 +715,7 @@ export class ViEditor extends CustomEditor {
 		if (data === "i") {
 			this.scrollMode = false;
 			this.mode = "insert";
+			this.emitMode();
 			tui.scrollToBottom();
 			return;
 		}
@@ -889,6 +914,7 @@ export class ViEditor extends CustomEditor {
 		internals.lastAction = null;
 		this.tui.requestRender();
 		this.mode = "insert";
+		this.emitMode();
 	}
 
 	private runViDelete(op: string): void {
@@ -1129,7 +1155,14 @@ export default function (pi: ExtensionAPI) {
 		}
 		boundCtx.ui.setEditorComponent(
 			(tui, theme, keybindings) =>
-				new ViEditor(tui, theme, keybindings, undefined, boundCtx.ui.theme),
+				new ViEditor(
+					tui,
+					theme,
+					keybindings,
+					undefined,
+					boundCtx.ui.theme,
+					(mode) => pi.events.emit(VI_MODE_EVENT, { mode }),
+				),
 		);
 	}
 

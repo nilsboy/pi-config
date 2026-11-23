@@ -1,8 +1,9 @@
 // leader-keys.ts — vim-style <space> leader sequences for pi's prompt.
 //
-// While the editor buffer is empty, a lone space starts a leader
-// sequence; plain keys then complete a mapping within
-// PI_LEADER_TIMEOUT_MS (default 300, clamped 50–2000). Matched pairs:
+// While the vi editor sits in NORMAL mode with an empty buffer, a lone
+// space starts a leader sequence; plain keys then complete a mapping
+// within PI_LEADER_TIMEOUT_MS (default 300, clamped 50–2000). Matched
+// pairs:
 //
 //   <space>at  toggle thinking between off and the previous level
 //   <space>ao  off          <space>an  minimal     <space>al  low
@@ -10,12 +11,14 @@
 //   <space>aM  max
 //   <space>ap  toggle plan mode (via the plan-mode extension)
 //
-// vim timeoutlen-style behavior for the editor-free window: keys that
-// break a sequence before it fires are replayed into the input in
-// order, control/escape input discards the held keys and flows
-// through, and a timeout pastes the held keys into the editor. With
-// text in the editor, space is an ordinary character and everything
-// passes through untouched.
+// vim timeoutlen-style behavior in normal mode: keys that break a
+// sequence before it fires are replayed into the input in order,
+// control/escape input discards the held keys and flows through, and
+// a timeout pastes the held keys into the editor (they reach the vi
+// editor as ordinary normal-mode keys). In insert and scroll mode —
+// tracked through the vi editor's vi-mode:changed events — space is
+// an ordinary key and everything passes through untouched, so typing
+// is never held or delayed.
 //
 // Sequences live in ./lib/leader-keys.ts (pure, unit-tested). The
 // raw-input hook consumes before pi's key dispatch, so this works
@@ -34,6 +37,7 @@ import {
 	type LeaderAction,
 } from "./lib/leader-keys.ts";
 import { PLAN_MODE_TOGGLE_EVENT } from "./plan-mode.ts";
+import { VI_MODE_EVENT, type ViEditorMode } from "./vi-editor.ts";
 
 interface PendingLeader {
 	buffer: string;
@@ -45,6 +49,7 @@ const TIMEOUT_MS = resolveLeaderTimeout(process.env.PI_LEADER_TIMEOUT_MS);
 let registered = false;
 let pending: PendingLeader | null = null;
 let lastNonOffLevel = "medium";
+let viMode: ViEditorMode = "insert";
 
 function clearPending(): void {
 	if (pending) clearTimeout(pending.timer);
@@ -91,7 +96,12 @@ function handleChunk(
 	data: string,
 ): { consume: true } | { data: string } | undefined {
 	if (pending === null) {
-		if (data === LEADER && ctx.hasUI && ctx.ui.getEditorText() === "") {
+		if (
+			data === LEADER &&
+			viMode === "normal" &&
+			ctx.hasUI &&
+			ctx.ui.getEditorText() === ""
+		) {
 			armTimeout(ctx, LEADER);
 			return { consume: true };
 		}
@@ -122,6 +132,12 @@ function handleChunk(
 }
 
 export default function (pi: ExtensionAPI): void {
+	pi.events.on(VI_MODE_EVENT, (data) => {
+		const mode = (data as { mode?: unknown } | undefined)?.mode;
+		if (mode === "insert" || mode === "normal" || mode === "scroll") {
+			viMode = mode;
+		}
+	});
 	pi.on("session_start", async (_event, ctx) => {
 		if (registered || ctx.mode !== "tui") return;
 		registered = true;

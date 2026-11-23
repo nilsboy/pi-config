@@ -25,7 +25,12 @@ import {
   type ExtensionAPI,
 } from "@earendil-works/pi-coding-agent";
 import { basename } from "node:path";
-import { PLAN_MODE_EVENT, ViEditor } from "./vi-editor.ts";
+import {
+	PLAN_MODE_EVENT,
+	VI_MODE_EVENT,
+	ViEditor,
+	type ViEditorMode,
+} from "./vi-editor.ts";
 import { isSafeCommand } from "./lib/plan-mode-security.ts";
 import {
   isPlanContextMessage,
@@ -57,8 +62,16 @@ export class PlanEditor extends ViEditor {
 		theme: any,
 		keybindings: any,
 		fullTheme?: { fg: (token: string, text: string) => string },
+		onModeChange?: (mode: ViEditorMode) => void,
 	) {
-		super(tui, theme, keybindings, { embedWorkingStatus: true }, fullTheme);
+		super(
+			tui,
+			theme,
+			keybindings,
+			{ embedWorkingStatus: true },
+			fullTheme,
+			onModeChange,
+		);
 		// Re-point the inherited prompt overlay at the `plan> ` prompt in
 		// the theme's warning color (yellow, like pi's plan-mode warnings);
 		// bold comes from the inherited ViEditor promptBold.
@@ -97,7 +110,13 @@ export default function planModeExtension(pi: ExtensionAPI): void {
 			editorBeforePlanMode ??= ctx.ui.getEditorComponent();
 			ctx.ui.setEditorComponent(
 				(tui, theme, keybindings) =>
-					new PlanEditor(tui, theme, keybindings, ctx.ui.theme),
+					new PlanEditor(
+						tui,
+						theme,
+						keybindings,
+						ctx.ui.theme,
+						(mode) => pi.events.emit(VI_MODE_EVENT, { mode }),
+					),
 			);
 			return;
 		}

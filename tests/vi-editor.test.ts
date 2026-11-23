@@ -4,7 +4,9 @@ import {
 	setSystemClipboard,
 	type SystemClipboardIo,
 	ViEditor,
+	type ViEditorMode,
 } from "../pi/extensions/vi-editor.ts";
+import { PlanEditor } from "../pi/extensions/plan-mode.ts";
 
 function themeFg(token: string, text: string): string {
 	const colors: Record<string, number> = {
@@ -510,5 +512,106 @@ describe("vi editor p: puts the system clipboard", () => {
 		editor.handleInput("\x19"); // ctrl+y
 		await settlePaste(editor, "abxyz");
 		expect(editor.getCursor()).toEqual({ line: 0, col: 5 });
+	});
+});
+
+describe("vi editor mode events", () => {
+	function makeModeTrackingEditor(): {
+		editor: ViEditor;
+		modes: ViEditorMode[];
+	} {
+		const modes: ViEditorMode[] = [];
+		const editor = new ViEditor(
+			{
+				terminal: { rows: 40 },
+				requestRender: () => {},
+				scrollBy: () => {},
+				scrollToTop: () => {},
+				scrollToBottom: () => {},
+				scrollToEndIndicator: () => " x ",
+			},
+			THEME,
+			{ matches: () => false },
+			undefined,
+			THEME,
+			(mode) => modes.push(mode),
+		);
+		editor.focused = true;
+		return { editor, modes };
+	}
+
+	it("announces the initial insert mode on construction", () => {
+		const { modes } = makeModeTrackingEditor();
+		expect(modes).toEqual(["insert"]);
+	});
+
+	it("announces insert to normal on escape and back on i", () => {
+		const { editor, modes } = makeModeTrackingEditor();
+		editor.handleInput("\x1b");
+		editor.handleInput("i");
+		expect(modes).toEqual(["insert", "normal", "insert"]);
+	});
+
+	it("announces a into insert mode from normal", () => {
+		const { editor, modes } = makeModeTrackingEditor();
+		editor.handleInput("\x1b");
+		modes.length = 0;
+		editor.handleInput("a");
+		expect(modes).toEqual(["insert"]);
+	});
+
+	it("announces A into insert mode from normal", () => {
+		const { editor, modes } = makeModeTrackingEditor();
+		editor.handleInput("\x1b");
+		modes.length = 0;
+		editor.handleInput("A");
+		expect(modes).toEqual(["insert"]);
+	});
+
+	it("announces insert mode on o (open line)", () => {
+		const { editor, modes } = makeModeTrackingEditor();
+		editor.handleInput("\x1b");
+		editor.handleInput("o");
+		expect(modes[modes.length - 1]).toBe("insert");
+	});
+
+	it("announces scroll on ctrl+b and restores the mode on escape", () => {
+		const { editor, modes } = makeModeTrackingEditor();
+		editor.handleInput("\x1b"); // normal
+		modes.length = 0;
+		editor.handleInput("\x02"); // ctrl+b: scroll mode
+		expect(modes).toEqual(["scroll"]);
+		editor.handleInput("\x1b"); // leave scroll mode
+		expect(modes).toEqual(["scroll", "normal"]);
+	});
+
+	it("announces insert when i exits scroll mode", () => {
+		const { editor, modes } = makeModeTrackingEditor();
+		editor.handleInput("\x1b"); // normal
+		editor.handleInput("\x02"); // scroll
+		modes.length = 0;
+		editor.handleInput("i");
+		expect(modes).toEqual(["insert"]);
+	});
+});
+
+describe("plan editor mode events", () => {
+	it("extends ViEditor and announces its initial insert mode", () => {
+		const modes: ViEditorMode[] = [];
+		new PlanEditor(
+			{
+				terminal: { rows: 40 },
+				requestRender: () => {},
+				scrollBy: () => {},
+				scrollToTop: () => {},
+				scrollToBottom: () => {},
+				scrollToEndIndicator: () => " x ",
+			},
+			THEME,
+			{ matches: () => false },
+			THEME,
+			(mode) => modes.push(mode),
+		);
+		expect(modes).toEqual(["insert"]);
 	});
 });
