@@ -11,6 +11,7 @@ TRACKED_FILES=(
   keybindings.json
   extensions/plan-mode.ts
   extensions/quiet-tools.ts
+  extensions/tmux-focus-cursor.ts
   extensions/vi-editor.ts
   extensions/done-sound.ts
   extensions/leader-keys.ts
@@ -19,6 +20,7 @@ TRACKED_FILES=(
   extensions/lib/plan-mode-context.ts
   extensions/lib/done-sound.ts
   extensions/lib/system-clipboard.ts
+  extensions/lib/tmux-focus-cursor.ts
   extensions/sounds/ui-hover-glass-ping.mp3
   npm/package.json
   npm/package-lock.json

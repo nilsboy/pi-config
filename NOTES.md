@@ -172,6 +172,39 @@
   bell-action edit was undone in the same pass (back to `none`,
   pre-change copy in tmp/tmux.conf.pre-bellfix).
 
+- tmux-focus-cursor extension (`pi/extensions/tmux-focus-cursor.ts`,
+  1.22.0): hides the drawn prompt cursor in the tmux pane that lost
+  focus — the tmux counterpart of vim's FocusLost/FocusGained cursor
+  handling. Mechanism: pi's fullscreen TUI enables DECSET 1004 focus
+  reporting; with tmux `focus-events on` (already in the user's
+  ~/.tmux.conf) pane/window/terminal focus changes deliver
+  `ESC [ O`/`ESC [ I` into pi's pty. pi consumes those sequences in
+  its input layer before extension terminal-input listeners
+  (TuiAltScreen registers its own input listener first and returns
+  `{ consume: true }`), so the extension cannot hook ctx.ui
+  onTerminalInput for them. Instead it prepends a passive
+  `process.stdin` "data" listener (ProcessTerminal itself registers
+  stdin handlers with plain `on("data", ...)` in push mode, so a
+  prepended listener only observes and can never consume or break
+  input). Toggle: `tui.setShowHardwareCursor(true)` on focus lost
+  drops pi's reverse-video fake cursor (only the real terminal cursor
+  is positioned, which tmux never paints in an unfocused pane);
+  focus gained restores the session baseline
+  (`tui.getShowHardwareCursor()` at install). TUI reference is
+  captured in a zero-render `ctx.ui.setWidget` factory (executes
+  immediately, `this.ui` is the stable createInteractiveTuiReference
+  proxy that survives regular/fullscreen swaps). The stdin scanner is
+  pure (lib, unit-tested): splits chunks, carries split sequences
+  (ESC / ESC [ / paste-marker prefixes), ignores bracketed paste.
+  Event-based, no polling. Considered and deferred: tmux
+  `pane-focus-in/out` hooks with `send-keys` sentinels caught via
+  `ctx.ui.onTerminalInput` — cleaner ownership but needs sentinel
+  encoding verification per tmux version; keep as fallback if the
+  stdin observation ever breaks. Limits (also in README): inert in
+  inline mode (no focus reporting requested), `showHardwareCursor:
+  true` baseline hides nothing, overlay-owned focus can leave a stray
+  block, events during Ctrl+Z arrive on resume.
+
 ## Decisions
 
 - The repository keeps the live config's internal layout inside `./pi/` so

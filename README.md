@@ -206,6 +206,38 @@ Plays a short sound when the prompt comes back:
 - the resolver is pure (`extensions/lib/done-sound.ts`, unit-tested);
   a missing player or sound file stays silent
 
+### Extension: tmux focus cursor — `extensions/tmux-focus-cursor.ts`
+
+Hides pi's drawn prompt cursor in the tmux pane that lost focus (the
+tmux counterpart of vim's `FocusLost`/`FocusGained` cursor handling):
+
+- pi's fullscreen TUI enables DECSET 1004 focus reporting, so with
+  tmux's `focus-events on` (set in `~/.tmux.conf`) any focus change —
+  vim-tmux-navigator pane switches, tmux window switches, whole
+  window, outer terminal window — delivers `ESC [ O` (lost) /
+  `ESC [ I` (gained) to pi's pty
+- pi consumes those sequences in its input layer before extension
+  terminal-input listeners run, so the extension observes
+  `process.stdin` instead: a prepended data listener runs before pi's
+  own stdin handler and can only watch, never consume or alter input
+- on focus lost it calls `tui.setShowHardwareCursor(true)`: pi then
+  drops its reverse-video fake cursor and only positions the real
+  terminal cursor, which tmux never paints in an unfocused pane —
+  the cursor block disappears from the pane you left; focus in
+  restores the session baseline, so the drawn cursor returns
+- the stable TUI reference comes from a `setWidget` factory (renders
+  nothing), which keeps working across regular/fullscreen switches
+- the pure scanner (chunk splitter with carry-over, bracketed-paste
+  suppression, split paste markers) lives in
+  `extensions/lib/tmux-focus-cursor.ts` and is unit-tested
+- limits: regular (inline) mode never requests focus reporting, so it
+  is inert there; a `showHardwareCursor: true` baseline hides nothing
+  (the real cursor is already invisible in unfocused panes); while a
+  fullscreen overlay owns focus, pi still paints the editor's fake
+  cursor, so a stray block can remain; events while pi is Ctrl+Z
+  suspended land on resume; fullscreen mode plus a focus-reporting
+  terminal (tmux with `focus-events on`) is required
+
 ### Extension: leader keys — `extensions/leader-keys.ts`
 
 Vim-style `<space>` leader sequences while the prompt editor is
@@ -258,10 +290,13 @@ markdown docs stay at the root:
 │   │   ├── vi-editor.ts
 │   │   ├── done-sound.ts
 │   │   ├── leader-keys.ts
+│   │   ├── tmux-focus-cursor.ts
 │   │   ├── lib/
 │   │   │   ├── plan-mode-security.ts
 │   │   │   ├── plan-mode-context.ts
 │   │   │   ├── leader-keys.ts
+│   │   │   ├── system-clipboard.ts
+│   │   │   ├── tmux-focus-cursor.ts
 │   │   │   └── done-sound.ts
 │   │   └── sounds/
 │   │       └── ui-hover-glass-ping.mp3
@@ -272,6 +307,8 @@ markdown docs stay at the root:
 ├── tests/
 │   ├── plan-mode-security.test.ts
 │   ├── plan-mode-context.test.ts
+│   ├── leader-keys.test.ts
+│   ├── leader-module.test.ts
 │   ├── done-sound.test.ts
 │   ├── system-clipboard.test.ts
 │   ├── vi-editor.test.ts
@@ -294,11 +331,15 @@ markdown docs stay at the root:
 │   ├── plan-mode.ts
 │   ├── vi-editor.ts
 │   ├── done-sound.ts
+│   ├── leader-keys.ts
+│   ├── tmux-focus-cursor.ts
 │   ├── lib/               # shared pure logic (tested, not extensions)
 │   │   ├── plan-mode-security.ts
 │   │   ├── plan-mode-context.ts
-│   │   ├── done-sound.ts
-│   │   └── system-clipboard.ts
+│   │   ├── leader-keys.ts
+│   │   ├── system-clipboard.ts
+│   │   ├── tmux-focus-cursor.ts
+│   │   └── done-sound.ts
 │   └── sounds/
 │       └── ui-hover-glass-ping.mp3
 ├── npm/                   # managed packages (@ollama/pi-web-search)
@@ -346,6 +387,14 @@ pulling in the pi runtime:
   bridge (write ordering, reads after queued writes, failed
   write/read recovery) and the system reader (candidate walk,
   native fallback, null when nothing answers)
+- `tests/tmux-focus-cursor.test.ts` — the stdin focus-sequence
+  scanner (`scanFocusTransitions`): both transitions in one chunk,
+  split chunks (ESC, ESC [, paste-marker prefixes) carried over,
+  bracketed-paste suppression, paste start/end markers split across
+  chunks, ordinary keys and cursor keys never trigger
+- `tests/tmux-focus-cursor-module.test.ts` — extension root module
+  smoke test (evaluates through the vitest aliases like the other
+  extensions)
 - everything in `lib/` is pure; the remaining TUI layer (renderers,
   key input of the other extensions) stays untested and relies on the
   runtime plus a manual `/reload` check after every deploy
