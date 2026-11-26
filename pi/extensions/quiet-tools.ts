@@ -43,6 +43,7 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
 import { homedir } from "os";
+import { RunningCommandTimer } from "./lib/run-timer.ts";
 
 function shortenPath(path: string): string {
 	const home = homedir();
@@ -62,6 +63,58 @@ function freshEmpty() {
 }
 
 const QUIET_BUILTINS = new Set(["read", "bash", "edit", "write", "find", "grep", "ls"]);
+
+// Live " · 45s" suffix for the currently running command's call line.
+// Captures are only made while Ctrl+O is expanded, dropped on collapse,
+// and discarded when the result arrives; the per-second tick repaints
+// the row via its own invalidate while pi's working spinner keeps the
+// frame rate up.
+const RUN_TIMER_TICK_MS = 1000;
+const runTimer = new RunningCommandTimer();
+let runTimerTick: ReturnType<typeof setInterval> | undefined;
+
+interface TimerRenderContext {
+	toolCallId: string;
+	expanded: boolean;
+	invalidate: () => void;
+}
+
+function runTimerSuffix(
+	context: TimerRenderContext,
+	theme: { fg(token: string, text: string): string },
+): string {
+	const suffix = runTimer.render(context.toolCallId, {
+		expanded: context.expanded,
+		now: Date.now(),
+		invalidate: context.invalidate,
+	});
+	return suffix ? theme.fg("muted", suffix) : "";
+}
+
+function stopRunTimerTick(): void {
+	if (runTimerTick !== undefined) {
+		clearInterval(runTimerTick);
+		runTimerTick = undefined;
+	}
+}
+
+function ensureRunTimerTick(): void {
+	if (runTimerTick !== undefined) {
+		return;
+	}
+	runTimerTick = setInterval(() => {
+		runTimer.tick();
+		if (runTimer.idle()) {
+			stopRunTimerTick();
+		}
+	}, RUN_TIMER_TICK_MS);
+	runTimerTick.unref();
+}
+
+function resetRunTimer(): void {
+	runTimer.reset();
+	stopRunTimerTick();
+}
 
 export default function (pi: ExtensionAPI) {
 	const cwd = process.cwd();
@@ -83,6 +136,7 @@ export default function (pi: ExtensionAPI) {
 		renderShell: "self",
 
 		renderCall(args, theme, context) {
+			const timerSuffix = runTimerSuffix(context, theme);
 			if (!context.expanded) return freshEmpty();
 			const path = shortenPath(args.path || "");
 			let display = path ? theme.fg("accent", path) : theme.fg("toolOutput", "...");
@@ -90,7 +144,7 @@ export default function (pi: ExtensionAPI) {
 			if (lineRange) {
 				display += theme.fg("warning", lineRange);
 			}
-			return new Text(`${theme.fg("toolTitle", theme.bold("read"))} ${display}`, 0, 0);
+			return new Text(`${theme.fg("toolTitle", theme.bold("read"))} ${display}${timerSuffix}`, 0, 0);
 		},
 
 		renderResult(result, { expanded }, theme, context) {
@@ -112,11 +166,16 @@ export default function (pi: ExtensionAPI) {
 		renderShell: "self",
 
 		renderCall(args, theme, context) {
+			const timerSuffix = runTimerSuffix(context, theme);
 			if (!context.expanded) return freshEmpty();
 			const command = args.command || "...";
 			const timeout = args.timeout as number | undefined;
 			const suffix = timeout ? theme.fg("muted", ` (timeout ${timeout}s)`) : "";
-			return new Text(theme.fg("toolTitle", theme.bold(`$ ${command}`)) + suffix, 0, 0);
+			return new Text(
+				theme.fg("toolTitle", theme.bold(`$ ${command}`)) + suffix + timerSuffix,
+				0,
+				0,
+			);
 		},
 
 		renderResult(result, { expanded }, theme, context) {
@@ -138,12 +197,13 @@ export default function (pi: ExtensionAPI) {
 		renderShell: "self",
 
 		renderCall(args, theme, context) {
+			const timerSuffix = runTimerSuffix(context, theme);
 			if (!context.expanded) return freshEmpty();
 			const path = shortenPath(args.path || "");
 			const display = path ? theme.fg("accent", path) : theme.fg("toolOutput", "...");
 			const lineCount = args.content ? args.content.split("\n").length : 0;
 			const info = lineCount > 0 ? theme.fg("muted", ` (${lineCount} lines)`) : "";
-			return new Text(`${theme.fg("toolTitle", theme.bold("write"))} ${display}${info}`, 0, 0);
+			return new Text(`${theme.fg("toolTitle", theme.bold("write"))} ${display}${info}${timerSuffix}`, 0, 0);
 		},
 
 		renderResult(result, { expanded }, theme, context) {
@@ -164,10 +224,11 @@ export default function (pi: ExtensionAPI) {
 		renderShell: "self",
 
 		renderCall(args, theme, context) {
+			const timerSuffix = runTimerSuffix(context, theme);
 			if (!context.expanded) return freshEmpty();
 			const path = shortenPath(args.path || "");
 			const display = path ? theme.fg("accent", path) : theme.fg("toolOutput", "...");
-			return new Text(`${theme.fg("toolTitle", theme.bold("edit"))} ${display}`, 0, 0);
+			return new Text(`${theme.fg("toolTitle", theme.bold("edit"))} ${display}${timerSuffix}`, 0, 0);
 		},
 
 		renderResult(result, { expanded }, theme, context) {
@@ -188,13 +249,14 @@ export default function (pi: ExtensionAPI) {
 		renderShell: "self",
 
 		renderCall(args, theme, context) {
+			const timerSuffix = runTimerSuffix(context, theme);
 			if (!context.expanded) return freshEmpty();
 			let display = theme.fg("accent", args.pattern || "");
 			display += theme.fg("toolOutput", ` in ${shortenPath(args.path || ".")}`);
 			if (args.limit !== undefined) {
 				display += theme.fg("toolOutput", ` (limit ${args.limit})`);
 			}
-			return new Text(`${theme.fg("toolTitle", theme.bold("find"))} ${display}`, 0, 0);
+			return new Text(`${theme.fg("toolTitle", theme.bold("find"))} ${display}${timerSuffix}`, 0, 0);
 		},
 
 		renderResult(result, { expanded }, theme, context) {
@@ -214,6 +276,7 @@ export default function (pi: ExtensionAPI) {
 		renderShell: "self",
 
 		renderCall(args, theme, context) {
+			const timerSuffix = runTimerSuffix(context, theme);
 			if (!context.expanded) return freshEmpty();
 			let display = theme.fg("accent", `/${args.pattern || ""}/`);
 			display += theme.fg("toolOutput", ` in ${shortenPath(args.path || ".")}`);
@@ -223,7 +286,7 @@ export default function (pi: ExtensionAPI) {
 			if (args.limit !== undefined) {
 				display += theme.fg("toolOutput", ` limit ${args.limit}`);
 			}
-			return new Text(`${theme.fg("toolTitle", theme.bold("grep"))} ${display}`, 0, 0);
+			return new Text(`${theme.fg("toolTitle", theme.bold("grep"))} ${display}${timerSuffix}`, 0, 0);
 		},
 
 		renderResult(result, { expanded }, theme, context) {
@@ -243,12 +306,13 @@ export default function (pi: ExtensionAPI) {
 		renderShell: "self",
 
 		renderCall(args, theme, context) {
+			const timerSuffix = runTimerSuffix(context, theme);
 			if (!context.expanded) return freshEmpty();
 			let display = theme.fg("accent", shortenPath(args.path || "."));
 			if (args.limit !== undefined) {
 				display += theme.fg("toolOutput", ` (limit ${args.limit})`);
 			}
-			return new Text(`${theme.fg("toolTitle", theme.bold("ls"))} ${display}`, 0, 0);
+			return new Text(`${theme.fg("toolTitle", theme.bold("ls"))} ${display}${timerSuffix}`, 0, 0);
 		},
 
 		renderResult(result, { expanded }, theme, context) {
@@ -273,8 +337,13 @@ export default function (pi: ExtensionAPI) {
 			...base,
 			renderShell: "self",
 			renderCall(args, theme, context) {
+				const timerSuffix = runTimerSuffix(context, theme);
 				if (!context.expanded) return freshEmpty();
-				return new Text(theme.fg("toolTitle", theme.bold(toolName)), 0, 0);
+				return new Text(
+					`${theme.fg("toolTitle", theme.bold(toolName))}${timerSuffix}`,
+					0,
+					0,
+				);
 			},
 			renderResult(result, { expanded }, theme, context) {
 				if (!expanded) {
@@ -300,6 +369,36 @@ export default function (pi: ExtensionAPI) {
 			ctx.ui.setToolsExpanded(false);
 		}
 		ctx.ui.setHiddenThinkingLabel("");
+		resetRunTimer();
+	});
+
+	pi.on("session_shutdown", () => {
+		resetRunTimer();
+	});
+
+	// The active command: start the display state (and the tick) when a
+	// tool begins, discard it when its result arrives. Nested calls
+	// (codemode scripts issuing their own tools) have no row of their
+	// own and stay untracked.
+	pi.on("tool_call", (event) => {
+		if (event.parentToolCallId) {
+			return;
+		}
+		runTimer.start(event.toolCallId, Date.now());
+		ensureRunTimerTick();
+	});
+
+	pi.on("tool_result", (event) => {
+		if (event.parentToolCallId) {
+			return;
+		}
+		const invalidate = runTimer.finish(event.toolCallId);
+		if (invalidate) {
+			invalidate();
+		}
+		if (runTimer.idle()) {
+			stopRunTimerTick();
+		}
 	});
 
 	// Ask the model up front not to narrate between tool calls. Keeping user-

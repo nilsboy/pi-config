@@ -21,6 +21,7 @@ TRACKED_FILES=(
   extensions/lib/done-sound.ts
   extensions/lib/system-clipboard.ts
   extensions/lib/tmux-focus-cursor.ts
+  extensions/lib/run-timer.ts
   extensions/sounds/ui-hover-glass-ping.mp3
   npm/package.json
   npm/package-lock.json

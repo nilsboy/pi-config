@@ -46,6 +46,16 @@ and assistant answers:
   per-session and reset to collapsed on every session start and `/reload`
 - Built-in tools (read, bash, edit, write, find, grep, ls) get tailored
   expanded rendering; MCP and extension tools get a generic one
+- **Running-command timer** — while a tool runs, its expanded call line
+  carries a live `· 45s` suffix (muted) that re-renders every second;
+  `1h02m03s` formats longer runs. Only the currently running row shows
+  it, only behind `Ctrl+O`, and the state is discarded as soon as the
+  result arrives — finished rows go back to plain. Implementation:
+  per-second tick invalidates just that row (re-painting piggybacks on
+  pi's working-spinner frames), so no footer, title or global status
+  changes; nested tool calls (codemode scripts issuing their own
+  tools) are not tracked; the pure tracker lives in
+  `extensions/lib/run-timer.ts` (unit-tested)
 
 Quiet extends beyond tool rows:
 
@@ -297,6 +307,7 @@ markdown docs stay at the root:
 │   │   │   ├── leader-keys.ts
 │   │   │   ├── system-clipboard.ts
 │   │   │   ├── tmux-focus-cursor.ts
+│   │   │   ├── run-timer.ts
 │   │   │   └── done-sound.ts
 │   │   └── sounds/
 │   │       └── ui-hover-glass-ping.mp3
@@ -339,6 +350,7 @@ markdown docs stay at the root:
 │   │   ├── leader-keys.ts
 │   │   ├── system-clipboard.ts
 │   │   ├── tmux-focus-cursor.ts
+│   │   ├── run-timer.ts
 │   │   └── done-sound.ts
 │   └── sounds/
 │       └── ui-hover-glass-ping.mp3
@@ -369,6 +381,12 @@ pulling in the pi runtime:
   vitest resolution and keep the `plan-mode:toggle-request` surface
 - `tests/sync-script.test.ts` — `scripts/sync.sh`: dry-run default,
   apply into a temp tree, refused targets and the missing-source abort
+- `tests/run-timer.test.ts` — the running-command timer:
+  `formatElapsed` boundaries (sub-second, seconds, `4m03s`, `1h02m03s`
+  padding, skewed clocks) and the tracker lifecycle (live suffix only
+  for the running expanded row, tick invalidates only the captured
+  row, collapse drops the capture, result discards state and repaints
+  plain, newer calls replace running ones, full reset)
 - `tests/vi-editor.test.ts` — the real `ViEditor` at the TUI layer:
   the `> ` overlay's drawn cursor tracks the logical cursor (history
   recall, normal-mode motions, wrapped first lines), `$` rests on the

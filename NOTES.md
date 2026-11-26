@@ -205,6 +205,28 @@
   true` baseline hides nothing, overlay-owned focus can leave a stray
   block, events during Ctrl+Z arrive on resume.
 
+- 1.23.0 adds the running-command timer to quiet-tools
+  (`pi/extensions/lib/run-timer.ts` + integration): while a tool call
+  runs and Ctrl+O is expanded, its row's call line shows a live
+  `· 45s` suffix that re-renders every second (`formatElapsed` rounds
+  sub-second to `<1s`, then `45s` / `4m03s` / `1h02m03s`). Mechanics:
+  the extension timestamps `tool_call` events (nested calls from
+  codemode are excluded — they render no row), captures the row's
+  `context.invalidate` callback on expanded renders, drops it on
+  collapsed renders and discards it on `tool_result` with one final
+  repaint so the plain row is restored. The per-second
+  `setInterval(1000)` is armed on demand and self-stops when idle;
+  its repaint piggybacks on pi's working-spinner animation (pi
+  re-renders frames while a tool runs, so the invalidated row is
+  picked up without any global churn; footer/title are untouched).
+  Rationale for the design: `setWorkingIndicator` cannot carry a
+  dynamic message (`WorkingIndicatorOptions` is frames only), and
+  `ctx.ui` has no requestRender — `context.invalidate()` is the only
+  row-scoped repaint hook. State is single-command only: finished
+  rows show nothing (user decision, 1.23.0: "it can be discarded when
+  the command is done"); pi's `context.durationMs` could show totals
+  for finished rows someday but was deliberately left out.
+
 ## Decisions
 
 - The repository keeps the live config's internal layout inside `./pi/` so
