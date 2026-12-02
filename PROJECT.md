@@ -9,4 +9,4 @@ installation.
 
 ## Version
 
-1.23.0
+1.24.0

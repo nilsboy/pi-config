@@ -19,8 +19,11 @@
   (`npm test`). The vi editor is additionally tested at the TUI layer:
   `tests/vi-editor.test.ts` drives the real `ViEditor` (importing the
   installed pi packages via the aliases in `vitest.config.ts`,
-  resolution: `PI_PACKAGE_ROOT`, then a local install, then the
-  executable's global lib tree). Per AGENTS "update on every change",
+  resolution: `PI_PACKAGE_ROOT`, then a local install, then pi's
+  managed install (`~/.pi/agent/install/releases/<current-version>`,
+  since the 1.7.0 update moved pi out of the global node_modules
+  tree), then the executable's global lib tree). Per AGENTS
+  "update on every change",
   every future change must add or update tests; the rest of the TUI
   layer stays untested, and the live check after each deploy remains a
   manual `/reload`.

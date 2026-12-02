@@ -1,6 +1,7 @@
 import { createRequire } from "node:module";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { homedir } from "node:os";
 import { defineConfig } from "vitest/config";
 
 /**
@@ -10,10 +11,35 @@ import { defineConfig } from "vitest/config";
  * pi runs. pi-coding-agent resolves to its real root entry (like pi's
  * own jiti alias does) so the extension gets the actual export
  * surface, CustomEditor included, instead of a single module. pi-tui
- * resolves to its index. A local install wins, then the executable's
- * global lib tree (~/.nvm/versions/node/vX.Y.Z/lib/node_modules/...),
- * or PI_PACKAGE_ROOT may point at the package directly.
+ * resolves to its index. A local install wins, then pi's managed
+ * install (~/.pi/agent/install/releases/<current-version>/node_modules/
+ * ... as set up by `pi update`), then the executable's global lib tree
+ * (~/.nvm/versions/node/vX.Y.Z/lib/node_modules/...), or
+ * PI_PACKAGE_ROOT may point at the package directly.
  */
+function resolveManagedInstall(): string | undefined {
+	const agentDir =
+		process.env.PI_AGENT_DIR ?? path.join(homedir(), ".pi", "agent");
+	const versionFile = path.join(agentDir, "install", "current-version");
+	if (!existsSync(versionFile)) {
+		return undefined;
+	}
+	const version = readFileSync(versionFile, "utf8").trim();
+	if (!version) {
+		return undefined;
+	}
+	const managed = path.join(
+		agentDir,
+		"install",
+		"releases",
+		version,
+		"node_modules",
+		"@earendil-works",
+		"pi-coding-agent",
+	);
+	return existsSync(managed) ? managed : undefined;
+}
+
 function resolvePiPackageRoot(): string {
 	const override = process.env.PI_PACKAGE_ROOT;
 	if (override) {
@@ -25,7 +51,11 @@ function resolvePiPackageRoot(): string {
 			local.resolve("@earendil-works/pi-coding-agent/package.json"),
 		);
 	} catch {
-		// no local install, fall through to the global tree
+		// no local install, fall through to the managed install
+	}
+	const managed = resolveManagedInstall();
+	if (managed) {
+		return managed;
 	}
 	const fromExecutable = path.join(
 		process.execPath,

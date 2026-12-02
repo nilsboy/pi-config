@@ -398,7 +398,10 @@ pulling in the pi runtime:
   clipboard, `p`/`ctrl+y` paste it (linewise below for `dd`/`yy` shadow
   equality, charwise otherwise including external multi-line, reads
   queue). Imports the installed pi packages via `vitest.config.ts`
-  aliases; set `PI_PACKAGE_ROOT` if the package cannot be found
+  aliases; resolution: `PI_PACKAGE_ROOT`, a local install, pi's
+  managed install (`~/.pi/agent/install/releases/<current-version>`,
+  as set up by `pi update`), then the executable's global lib tree
+  — set `PI_PACKAGE_ROOT` if the package cannot be found
 - `tests/system-clipboard.test.ts` — the pure clipboard register logic:
   `diffRemoved` (the watcher's before/after capture), the read-command
   tables per platform/env, `spawnRead` (success, failing exit), the
