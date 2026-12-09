@@ -244,6 +244,19 @@
   insert mode through pi's newline input (`"tui.input.newLine"` plus
   the Kitty 13;2u / 13;2~ and alt-keypad ESC-CR sequences) so it
   inserts a line break instead of submitting.
+- pi updated to 1.8.0 (`pi update`; extensions are skipped unless
+  `pi update --extensions`). Static compat of all deployed extensions
+  verified: every pi/ctx.ui API, event and TUI method the extensions
+  use is unchanged in 1.8.0 (events and `ctx.ui` editor/overlay
+  methods in `dist/core/extensions/types.d.ts`; `requestRender` in
+  pi-tui's `tui.d.ts`, `scrollBy`/`scrollToTop`/`scrollToBottom` in
+  `tui-alt-screen.d.ts`). 1.8.0's breaking changes (`getShellConfig`
+  commandTransport on Windows, `SessionManager.open` default
+  sessionDir, the `openrouter-images` API rename) touch none of them
+  — pi/ has no uses of those APIs. No repo changes were needed: the
+  vitest resolver follows the managed install's `current-version`
+  file, so `npm test` (12 files, 112 tests) runs green against 1.8.0
+  as shipped.
 
 ## Decisions
 
