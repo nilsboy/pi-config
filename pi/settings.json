@@ -2,6 +2,7 @@
   "defaultModel": "glm-5.3-flash:cloud",
   "defaultProvider": "ollama",
   "hideThinkingBlock": true,
+  "extensions": ["./extensions/skill-notice.ts"],
   "lastChangelogVersion": "1.5.2",
   "packages": [
     "npm:@ollama/pi-web-search"

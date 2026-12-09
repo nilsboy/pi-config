@@ -534,6 +534,20 @@ export class ViEditor extends CustomEditor {
 			return;
 		}
 
+		// Shift+Enter should insert a line break rather than submit. Route
+		// the binding through pi's Ctrl+J newline input, including terminals
+		// that deliver the Kitty keyboard sequence directly.
+		if (
+			this.mode === "insert" &&
+			(this.editorKeyMatches(data, "tui.input.newLine") ||
+				data === "\x1b[13;2u" ||
+				data === "\x1b[13;2~" ||
+				data === "\x1b\r")
+		) {
+			super.handleInput("\x0a");
+			return;
+		}
+
 		// Insert mode: pass everything through
 		if (this.mode === "insert") {
 			super.handleInput(data);

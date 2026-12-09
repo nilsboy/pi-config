@@ -101,6 +101,16 @@ function drawnCursorCol(editor: ViEditor, width = 60): number {
 }
 
 describe("vi editor prompt overlay cursor", () => {
+	it("inserts a newline on Shift+Enter without submitting", () => {
+		for (const sequence of ["\x1b[13;2u", "\x1b[13;2~", "\x1b\r"]) {
+			const editor = makeEditor();
+			typeText(editor, "first");
+			editor.handleInput(sequence);
+			typeText(editor, "second");
+			expect(editor.getText()).toBe("first\nsecond");
+		}
+	});
+
 	const FAKE_CURSOR_START = "\x1b_pi:fc\x07";
 	const FAKE_CURSOR_END = "\x1b_pi:/fc\x07";
 

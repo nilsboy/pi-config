@@ -202,6 +202,15 @@ Both extensions replace the editor component, so they coordinate:
   (a subclass method would trip TS2855/TS2415; runtime dispatch via `this`
   is unaffected)
 
+### Extension: skill notice — `extensions/skill-notice.ts`
+
+Lists the discovered skills and their paths at session start. Shows a red
+notice immediately when a project skill starts loading and another when the
+skill tool returns, including its name and path:
+`Loading Skill: {skill name} from {skill path}.` and
+`Using Skill  : {skill name} from {skill path}.` The extension is registered
+in `settings.json`.
+
 ### Extension: done sound — extensions/done-sound.ts
 
 Plays a short sound when the prompt comes back:

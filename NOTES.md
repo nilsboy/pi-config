@@ -230,6 +230,21 @@
   the command is done"); pi's `context.durationMs` could show totals
   for finished rows someday but was deliberately left out.
 
+- 1.24.5 adds the skill-notice extension
+  (`pi/extensions/skill-notice.ts`, registered in `pi/settings.json`):
+  on `session_start` it lists the discovered skills and their paths
+  (parsed from the `<available_skills>` block of the system prompt;
+  XML entities decoded). On a `skill` tool call it shows a red notice
+  immediately (`Loading Skill: {name} from {path}.`) and a second one
+  when the tool returns (`Using Skill  : {name} from {path}.`),
+  tracking per-call details by `toolCallId`; call args may carry the
+  name/path in several shapes (`name`/`path`, `skillName`/`skillPath`,
+  `skill_name`/`skill_path`, or a single `skill` string that is a path
+  when it contains a `/`). The same bump routes Shift+Enter in vi
+  insert mode through pi's newline input (`"tui.input.newLine"` plus
+  the Kitty 13;2u / 13;2~ and alt-keypad ESC-CR sequences) so it
+  inserts a line break instead of submitting.
+
 ## Decisions
 
 - The repository keeps the live config's internal layout inside `./pi/` so
