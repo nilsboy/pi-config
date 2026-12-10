@@ -257,6 +257,18 @@
   vitest resolver follows the managed install's `current-version`
   file, so `npm test` (12 files, 112 tests) runs green against 1.8.0
   as shipped.
+- pi updated to 1.9.0 (`pi update`; extensions are skipped unless
+  `pi update --extensions`). Static compat of all deployed extensions
+  verified: pi-tui changed only fuzzy search (`fuzzy.*`, used by
+  `/model` ranking) between 1.8.0 and 1.9.0, and the extension-type
+  diff is additive/doc-only (`ToolInfo.outputSchema` added,
+  `ProviderModelConfig` re-exported from `provider-composer.ts`, an
+  `AnyModel` import dropped). Spot-checked the surfaces the
+  extensions use — `requestRender`, `scrollBy`/`scrollToTop`/
+  `scrollToBottom`, root exports `CustomEditor`/`copyToClipboard`:
+  all unchanged. No repo changes were needed: the vitest resolver
+  follows the managed install's `current-version` file, so
+  `npm test` (12 files, 112 tests) runs green against 1.9.0.
 
 ## Decisions
 

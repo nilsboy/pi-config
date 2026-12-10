@@ -221,7 +221,8 @@ Plays a short sound when the prompt comes back:
   `extensions/sounds/ui-hover-glass-ping.mp3` ("UI Hover Glass Ping"
   by Qvantor, CC0, 0.4 s), resolved next to the extension file and
   falling back to the freedesktop `complete.oga` if import.meta.url is
-  unavailable; `PI_DONE_PLAYER` / `PI_DONE_SOUND` override, `PI_DONE_SOUND=""` opts out
+  unavailable; `PI_DONE_PLAYER` / `PI_DONE_SOUND` override,
+  `PI_DONE_SOUND=""` opts out
 - the resolver is pure (`extensions/lib/done-sound.ts`, unit-tested);
   a missing player or sound file stays silent
 
